@@ -87,6 +87,7 @@ el('form').onsubmit=e=>{
   e.preventDefault();
   let query=el('query').value.trim();
   if(trip?.status==='clarify'){
+    if(!trip.routing)return send('plan',{thread_id:trip.thread_id,query});
     const prefix=trip.constraints?.destination?'from ':'to ';
     return send('plan',{thread_id:trip.thread_id,query:storage.original+' '+prefix+query.replace(/^(from|to) /i,'')});
   }

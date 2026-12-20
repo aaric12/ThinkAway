@@ -1,29 +1,39 @@
-import logging,sys
+import logging
+import sys
 from functools import wraps
+
 from mcp.server.fastmcp import FastMCP
+
 from common.config import settings
+from common.providers.costs import get_local_costs
 from common.providers.flights import search_flights
+from common.providers.geo import geocode_destination
 from common.providers.hotels import search_hotels
 from common.providers.weather import get_weather
-from common.providers.geo import geocode_destination
-from common.providers.costs import get_local_costs
 
-logging.basicConfig(stream=sys.stderr,level=logging.WARNING)
-mcp=FastMCP("tripmate-tools",port=8001,log_level="WARNING")
+logging.basicConfig(stream=sys.stderr, level=logging.WARNING)
+mcp = FastMCP("tripmate-tools", port=8001, log_level="WARNING")
 
 
 def expose(fn):
     @wraps(fn)
-    async def safe(*args,**kwargs):
+    async def safe(*args, **kwargs):
         try:
-            return await fn(*args,**kwargs)
+            return await fn(*args, **kwargs)
         except Exception:
-            return {"error":fn.__name__+" unavailable"}
+            return {"error": fn.__name__ + " unavailable"}
+
     mcp.tool(structured_output=False)(safe)
 
 
-for fn in (search_flights,search_hotels,get_weather,get_local_costs,geocode_destination):
+for fn in (
+    search_flights,
+    search_hotels,
+    get_weather,
+    get_local_costs,
+    geocode_destination,
+):
     expose(fn)
 
-if __name__=="__main__":
+if __name__ == "__main__":
     mcp.run(transport=settings.MCP_TRANSPORT)

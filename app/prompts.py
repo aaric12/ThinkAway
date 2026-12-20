@@ -53,8 +53,5 @@ Previous draft:
 {previous_draft}
 Apply the changes exactly, keep everything else the same, and end with a "Changes made" line."""
 
-FINAL = """Combine the supplied results into one clear Markdown trip plan with sections: Trip Summary
-(with assumptions), Flights, Hotel, Weather and Packing, Budget (table), Itinerary, Tips.
-Include only sections for which data exists. Do not add facts that are not in the inputs.
-If any data source failed, add a short "Notes" section saying what is missing."""
-
+FINAL = """Write one short practical travel tip for this trip. Do not quote prices,
+claim bookings or add unverified facts. The application assembles the final plan."""

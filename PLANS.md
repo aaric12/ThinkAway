@@ -47,8 +47,8 @@
   - [x] Implement html2pdf.js A4 export, print CSS and TripMate_<destination>_<date>.pdf filename.
   - [x] Verify complete browser flow, restore draft after restart, approve/revise, validation 422 and unknown resume 404, PDF export and plan-another-trip.
 - Milestone 7 — Observability, resilience, release (PDF §§17–22):
-  - [ ] Enable LangSmith via env, thread/agent metadata, tags and state trace lines; verify traces, redact credentials and PII.
-  - [ ] Implement §18 failure matrix: LLM retry once, structured-output retry/defaults, degraded tools, startup failures, MCP health 503, duplicate-resume protection and revision-limit notice.
+  - [x] Enable LangSmith via env, thread/agent metadata, tags and state trace lines; verify local trace callbacks, redact credentials and PII.
+  - [x] Implement §18 failure matrix: LLM retry once, structured-output retry/defaults, degraded tools, startup failures, MCP health 503, duplicate-resume protection and revision-limit notice.
   - [ ] Implement §19 Dockerfile (Python 3.11-slim, libpq5, requirements, PORT); verify local container; Docker build/run commands [TBD].
   - [ ] Configure Render PostgreSQL/web service, env vars, stdio default, /health check; verify deploy checklist and note idle cold starts.
   - [ ] Document setup, run, test, deployment, env vars, API, Mermaid graph, mock mode and Design notes in README.
@@ -69,4 +69,5 @@
 - [x] Audit PDF and initial tree. Git root checkpoint preserves M1–5, CLIs and partial M6. pip check clean, python -m pytest -q 20 passed, both CLI output hashes identical on baseline query. AGENTS.md updated for single application.
 - [x] Consolidation from 3baf52c. Moved MCP client to app, normalization to common/parse.py, agents to app/nodes, direct wrappers to tests. Migrated pytest suite 20 passed before and after removing both reference trees. pyflakes clean.
 - [x] M6 app/templates, static JS and tests/browser.cjs. node --check clean, pytest 20 passed. Chrome 360px seven states, Ctrl+Enter, sanitize, restart, revise, approve, PDF (246870 bytes), reset and retry passed.
-- Next action: M7 tracing and failure matrix.
+- [x] M7 app/main.py, common, nodes, tests/test_resilience.py. pytest 30 passed, pyflakes and JS syntax clean. Tested redaction, callbacks, missing MCP and DB, degraded weather, duplicate versions, failed approval recovery. Hosted traces unavailable without key. Keep MCP 1.x because adapter excludes 2.x.
+- Next action: Prepare Docker, Render and CI.
