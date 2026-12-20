@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TripMate AI · Trip planner</title>
+<link rel="stylesheet" href="/static/css/style.css">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/marked/15.0.7/marked.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.6/purify.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script defer src="/static/js/app.js"></script>
+</head>
+<body>
+<header><b>✈ &nbsp; TripMate AI</b><span>TRAVEL PLANNER &nbsp; / &nbsp; INR</span></header>
+<main>
+<section id="start">
+<small>YOUR NEXT GETAWAY</small>
+<h1>Where to next?</h1>
+<p>Compare flights and stays, check the weather and shape a daily itinerary around your budget.</p>
+<form id="form">
+<label for="query">Tell us about your trip</label>
+<textarea id="query" required maxlength="2000" placeholder="Plan 4 days in Goa from Delhi in March, budget ₹40,000 for 2 people. We love beaches and food."></textarea>
+<div id="samples">
+<button type="button" data-example="Plan a 4 day trip to Goa from Delhi in March, budget 40000, 2 people, beaches and food">Goa getaway</button>
+<button type="button" data-example="Weather in Manali next week">Manali weather</button>
+<button type="button" data-example="Cheap hotels in Pune for 2 nights">Pune stays</button>
+</div>
+<button class="primary">Plan my trip →</button>
+</form></section>
+<p id="notice" role="status"></p>
+<button hidden id="retry">Retry</button>
+<section hidden id="review">
+<small id="counter"></small>
+<h2>Review your trip</h2>
+<div id="chips"></div>
+<div id="budget"></div>
+<article id="draft"></article>
+<label for="feedback">What would you change?</label>
+<textarea id="feedback" maxlength="2000" placeholder="More beaches, fewer temples"></textarea>
+<button id="revise">Request changes</button>
+<button id="approve" class="primary">Approve</button>
+</section>
+<section hidden id="done">
+<article id="result"></article>
+<button id="pdf" class="primary">Download PDF</button>
+<button id="reset">Plan another trip</button>
+</section>
+</main></body></html>

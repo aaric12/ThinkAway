@@ -1,0 +1,34 @@
+import asyncio
+import pytest
+from datetime import date
+from common.parse import parse
+from part2_mcp.graph import build_graph
+from part2_mcp.mcp_client import build_client
+from langchain_mcp_adapters.tools import load_mcp_tools
+
+
+def test_extract():
+    today=date(2026,12,20)
+    c=parse("somewhere near Goa, long weekend, 25k",today)
+    assert c.destination=="Goa, India" and c.budget_inr==25000
+    assert parse("next month 1.5 lakh",today).start_date=="2027-01-01"
+    assert parse("next month 1.5 lakh",today).budget_inr==150000
+    assert parse("₹45000 in March",today).budget_inr==45000
+
+
+@pytest.mark.asyncio
+async def test_overlap():
+    async with build_client().session("tripmate") as session:
+        tools=await load_mcp_tools(session)
+        assert len(tools)>=5
+        barrier=asyncio.Barrier(3)
+        class Probe:
+            def __init__(self,t):
+                self.name=t.name
+                self.t=t
+            async def ainvoke(self,*args,**kwargs):
+                if self.name!="get_local_costs":
+                    await asyncio.wait_for(barrier.wait(),2)
+                return await self.t.ainvoke(*args,**kwargs)
+        s=await build_graph([Probe(t) for t in tools]).ainvoke({"user_query":"Goa trip to Goa from Delhi"})
+        assert not s["errors"] and len(s["trace"])==4

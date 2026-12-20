@@ -1,0 +1,23 @@
+*{box-sizing:border-box}
+body{background:#f6f5ed;color:#153d37;font:17px/1.6 system-ui;margin:0}
+header{display:flex;justify-content:space-between;align-items:center;padding:20px 6%;border-bottom:1px solid #d4ddd5}
+header b{font-size:21px}
+small,header span{font:bold 12px monospace;letter-spacing:2px;color:#216960}
+main{width:min(800px,92%);margin:7vh auto;overflow-wrap:anywhere}
+h1,h2{font:normal clamp(42px,8vw,78px)/1.1 Georgia;margin:14px 0}
+h2,article h1{font-size:32px}
+form,article,#budget,#notice:not(:empty){background:white;border-radius:18px;padding:clamp(16px,4vw,32px);margin:24px 0;border:1px solid #d4ddd5}
+label{font-weight:600}
+textarea{display:block;width:100%;border:1px solid #90aaa3;background:#fcfdfb;border-radius:12px;font:inherit;padding:14px;margin:12px 0;min-height:124px;color:inherit}
+button,#chips span{border:1px solid #b3cbc2;background:transparent;color:inherit;border-radius:30px;padding:10px 17px;margin:4px 4px 4px 0;font:600 14px system-ui;cursor:pointer}
+button:hover,#chips span{background:#def1e8}
+.primary{background:#13584b;color:white;border:none;padding:14px 26px;margin-top:18px}
+.primary:hover{background:#073c34}
+button:disabled{opacity:.55}
+#chips span{display:inline-block;cursor:default}
+#budget{background:#ffe4bb}
+table{width:100%;border-collapse:collapse}
+td,th{text-align:left;border-bottom:1px solid #ddd;padding:6px}
+.day,table{break-inside:avoid}
+@media(max-width:500px){header span{display:none}main{margin:32px auto}article{font-size:15px}}
+@media print{header,button,#notice{display:none}article{border:none;padding:0}main{margin:auto;width:100%}}
