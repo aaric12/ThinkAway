@@ -43,3 +43,12 @@ def parse(query,today=None):
         start_date=str(start),end_date=str(start+timedelta(days=days-1)),budget_inr=budget,
         interests=[i for i in ("beaches","food","temples","history","nature","hiking") if i in q],
         style="budget" if "cheap" in q else "luxury" if "luxury" in q else "mid",assumptions=assumptions)
+def normalize(c,q):
+    defaults=parse(q)
+    if not c.start_date:
+        c.start_date=defaults.start_date
+        c.assumptions.extend(defaults.assumptions)
+    c.num_days=c.num_days or defaults.num_days
+    c.end_date=str(date.fromisoformat(c.start_date)+timedelta(days=c.num_days-1))
+    c.style=c.style or "mid"
+    return c.model_dump()

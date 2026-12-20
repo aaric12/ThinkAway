@@ -4,7 +4,7 @@ from app.prompts import SUP
 from common.llm import ask
 from common.schemas import SupervisorPlan
 from common.parse import parse
-from part2_mcp.extract import normalize
+from common.parse import normalize
 
 ORDER=["flight","hotel","weather","budget","itinerary"]
 

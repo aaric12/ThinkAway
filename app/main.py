@@ -4,7 +4,7 @@ from common.config import settings
 from fastapi import FastAPI
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langchain_mcp_adapters.tools import load_mcp_tools
-from part2_mcp.mcp_client import build_client
+from app.mcp_client import build_client
 from .graph import build_graph
 
 

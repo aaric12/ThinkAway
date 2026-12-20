@@ -1,4 +1,4 @@
-from common.agents import calculate
+from app.nodes.agents import calculate
 
 
 def test_math():

@@ -1,27 +1,26 @@
 - Objective: Build TripMate AI, a multi-agent travel planner with MCP, resumable human approval, PDF export, and Docker/Render deployment.
-- Scope guardrail: Execute only the next unchecked active task in PLANS.md; avoid unrelated edits; retain Parts 1 and 2; deliver Part 3.
+- Scope guardrail: Follow PLANS.md in order and continue automatically. Keep one web app. Reference CLIs live in the initial Git checkpoint only.
 - Stack & key paths:
   - Use Python 3.11 (Conda tripmate), LangGraph, LangChain, Pydantic, FastMCP, langchain-mcp-adapters, httpx, tenacity.
   - Use FastAPI/uvicorn, Jinja2, PostgreSQL/AsyncPostgresSaver, psycopg, LangSmith, Docker/Render.
   - Use HTML/CSS/vanilla JS, marked.js, DOMPurify, html2pdf.js; no frontend build step.
   - Keep config, LLM factory, schemas and providers in common/; keep prompts in app/prompts.py.
-  - Preserve CLI entry points part1_baseline/run.py and part2_mcp/run.py; MCP servers part2_mcp/mcp_server.py and mcp_server/server.py.
+  - Use app.main:app, app/mcp_client.py and mcp_server/server.py.
   - Preserve app/main.py, app/state.py, app/graph.py, app/nodes/, app/templates/index.html, app/static/, tests/.
   - Protect .env, secrets, __pycache__/, .venv/, generated *.pdf and build outputs; never commit credentials or generated outputs; maintain .env.example.
 - Verification commands:
   - Setup: `conda create -n tripmate python=3.11 -y`; `conda activate tripmate`; `pip install -r requirements.txt`.
   - Environment: `cp .env.example .env` only if .env does not exist; fill secrets externally.
   - Provider tests: `pytest tests/test_providers.py`.
-  - Full test suite: [TBD]; lint: [TBD]; Docker build/run: [TBD].
-  - Part 1: `python -m part1_baseline.run 'Plan 3 days in Goa from Delhi, budget 35000'`.
-  - Part 2 CLI verification command: [TBD].
+  - Run python -m pytest -q, pyflakes app common mcp_server tests and node --check app/static/js/app.js. See README for Docker.
+  - Verify migrated milestones with tests/test_graph_flow.py and tests/test_mcp.py.
   - App: `uvicorn app.main:app`; verify GET /health.
   - Run applicable checks after every edit; cross-check results against PDF contracts and milestone acceptance; never mark done or finish with failing checks.
 - Hard constraints:
-  - Read upload/TripMate_AI_Build_Specification.pdf in full; follow Section 20 order and every acceptance criterion; implement complete runnable files, not stubs.
+  - Read TripMate_AI_Build_Specification.pdf in full; follow Section 20 order and every acceptance criterion; implement complete runnable files, not stubs.
   - Pin latest stable dependencies at build time; adapt illustrative snippets to installed APIs; ask before unapproved dependencies or schema changes.
   - Load secrets from environment; never hard-code keys, leak exceptions/PII, or log credentials.
-  - Default LLM: OpenAI gpt-4o-mini via init_chat_model; configure LLM_PROVIDER/MODEL_NAME; support USE_MOCK_DATA=true without paid API keys; keyless LLM strategy [TBD].
+  - Default LLM: OpenAI gpt-4o-mini via init_chat_model; configure LLM_PROVIDER/MODEL_NAME; support USE_MOCK_DATA=true without paid API keys; leave OPENAI_API_KEY empty for deterministic mocks.
   - From Part 2 onward use async throughout; use httpx.AsyncClient and asyncio.sleep; never block the event loop.
   - Use shared providers; discover MCP tools by name; never write stdout in stdio MCP server; log to stderr.
   - Preserve Pydantic contracts; validate tool results; compute prices, totals and dependency repair in Python; never invent bookings, flights or prices.

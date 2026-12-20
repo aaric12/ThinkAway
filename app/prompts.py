@@ -58,4 +58,3 @@ FINAL = """Combine the supplied results into one clear Markdown trip plan with s
 Include only sections for which data exists. Do not add facts that are not in the inputs.
 If any data source failed, add a short "Notes" section saying what is missing."""
 
-EXTRACT = "Today is {today}. Extract trip details. Normalize first destination, note remaining places. Resolve relative dates and next month occurrence. Convert k and lakh to INR. Use lowercase interests."

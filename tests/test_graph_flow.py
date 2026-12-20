@@ -1,7 +1,7 @@
 import pytest,itertools
 from app.graph import build_graph,after_supervisor,after_budget,after_collect,PARALLEL
 from app.nodes.supervisor import ORDER,repair
-from part1_baseline.tools import TOOLS
+from provider_tools import TOOLS
 
 GOA="Plan a 4 day trip to Goa from Delhi in March, budget 40000, 2 people, beaches and food"
 

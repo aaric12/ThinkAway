@@ -2,8 +2,8 @@ from langgraph.graph import StateGraph,START,END
 from .state import TripState
 from .nodes.guardrail import guardrail
 from .nodes.supervisor import supervisor
-from .nodes.final import refuse,clarify,final_response
-from .nodes.agents import domain,itinerary
+from .nodes.final import refuse,clarify
+from .nodes.agents import domain,itinerary,final_response
 
 PARALLEL=("flight","hotel","weather")
 STAGES=["budget","itinerary","final_response"]

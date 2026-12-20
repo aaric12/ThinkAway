@@ -2,8 +2,8 @@ import asyncio
 import pytest
 from datetime import date
 from common.parse import parse
-from part2_mcp.graph import build_graph
-from part2_mcp.mcp_client import build_client
+from app.graph import build_graph
+from app.mcp_client import build_client
 from langchain_mcp_adapters.tools import load_mcp_tools
 
 
@@ -31,4 +31,4 @@ async def test_overlap():
                     await asyncio.wait_for(barrier.wait(),2)
                 return await self.t.ainvoke(*args,**kwargs)
         s=await build_graph([Probe(t) for t in tools]).ainvoke({"user_query":"Goa trip to Goa from Delhi"})
-        assert not s["errors"] and len(s["trace"])==4
+        assert not s["errors"] and len(s["trace"])==6 and "Demo Air" in s["final_response"]

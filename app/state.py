@@ -1,5 +1,5 @@
 import operator
-from typing import Annotated, Optional, TypedDict
+from typing import Annotated, TypedDict
 from langgraph.graph.message import add_messages
 class TripState(TypedDict, total=False):
     # conversation

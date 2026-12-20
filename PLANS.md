@@ -1,11 +1,11 @@
-- Goal: Deliver the three runnable TripMate AI stages and the deployable, safe, resumable travel-planning web app specified in the PDF.
+- Goal: Preserve three milestones in Git and the deployable, safe, resumable travel-planning web app specified in the PDF.
 - Non-goals:
   - Real bookings/payments; user accounts/login.
   - Multi-currency conversion; mobile app.
   - Streaming token UI and server-side PDF export (optional).
 - Milestone 1 — Scaffold, configuration, schemas, providers (PDF §§3–8, 20):
   - [x] M1.1 Scaffold exact §4 tree; add environment.yml, requirements.txt, .gitignore, .dockerignore; pin §5.2 dependencies.
-  - [x] Implement frozen typed settings, complete .env.example, Windows selector policy and configurable get_llm(); resolve keyless LLM strategy [TBD].
+  - [x] Implement frozen typed settings, complete .env.example, Windows selector policy and configurable get_llm(); use keyless deterministic fallback.
   - [x] Implement all §6 Pydantic contracts with exact fields/defaults.
   - [x] Implement shared async geocode, flights, hotels, weather and local costs providers; validate JSON/schema outputs.
   - [x] Implement deterministic INR mocks (3 flights, 4 hotels), static style cost table, optional real flights/hotels integrations, Open-Meteo forecast and climatology fallback.
@@ -21,7 +21,7 @@
   - [x] Implement MultiServerMCPClient, stdio default and optional streamable HTTP at port 8001 /mcp; discover tools by name.
   - [x] Implement structured extraction: destination normalization, first destination, relative dates, nearest future month, default today+30 days, INR k/lakh parsing, travelers/interests/assumptions.
   - [x] Implement async fan-out flight/hotel/weather → collect → budget → itinerary → final_response; use ainvoke/astream and tool timeouts; degrade failures.
-  - [x] Verify MCP-only domain calls, new-tool discovery after restart, overlapping latency in logs and valid constraints from messy Goa/25k prompt; Part 2 CLI command [TBD].
+  - [x] Verify MCP-only domain calls, new-tool discovery after restart, overlapping latency in logs and valid constraints from messy Goa/25k prompt; python -m part2_mcp.run with the Part 1 query.
 - Milestone 4 — Part 3 core graph (PDF §§7, 11.1–11.2, 12–13, 15):
   - [x] Implement TripState, separate agent keys, add_messages and append reducers for errors/trace.
   - [x] Implement rule + structured LLM guardrail, safe/harmful/off_topic/prompt_injection classification and blocked refusal before agents/tools.
@@ -66,4 +66,6 @@
   - 17 tests passed including scenarios 1–8, 32 routing masks, budget and Mermaid. Core without saver finalizes directly for isolated tests.
   - Local PostgreSQL lifespan restart, approve, revise, trace preservation, day preservation and limit passed.
   - FastAPI TestClient passed 422, 404, health, plan, restore and approve. Revision count and interrupt ID in HTTP headers preserve §14 body.
-- Next action: Implement all seven UI states: idle, loading, blocked, clarify, awaiting approval, completed, error; render constraints, assumptions, draft, budget, revision counter and final plan.
+- [x] Audit PDF and initial tree. Git root checkpoint preserves M1–5, CLIs and partial M6. pip check clean, python -m pytest -q 20 passed, both CLI output hashes identical on baseline query. AGENTS.md updated for single application.
+- [x] Consolidation from 3baf52c. Moved MCP client to app, normalization to common/parse.py, agents to app/nodes, direct wrappers to tests. Migrated pytest suite 20 passed before and after removing both reference trees. pyflakes clean.
+- Next action: Verify existing M6 UI and PDF in Chrome.
