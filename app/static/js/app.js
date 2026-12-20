@@ -1,9 +1,13 @@
 const el=id=>document.getElementById(id);
 let trip, version, retry, busy=false;
 const storage=sessionStorage;
+function forgetTrip(){
+  storage.removeItem('tid');
+  storage.removeItem('original');
+}
 function render(id,text){
   const box=el(id);
-  box.innerHTML=DOMPurify.sanitize(marked.parse(text),{FORBID_TAGS:['img','form','input','style','iframe']});
+  box.innerHTML=DOMPurify.sanitize(marked.parse(text),{ALLOWED_TAGS:['h1','h2','h3','h4','strong','em','p','ul','ol','li','table','thead','tbody','tr','td','th','br','blockquote','code'],ALLOWED_ATTR:[]});
   for(const h of box.querySelectorAll('h2')){
     if(!/^Day \d+/.test(h.textContent)) continue;
     const day=document.createElement('section');
@@ -20,7 +24,7 @@ function display(data,revision){
   el('review').hidden=!pending;
   el('done').hidden=!done;
   el('notice').textContent=pending||done?'':data.message;
-  if(data.status==='blocked') storage.clear();
+  if(data.status==='blocked') forgetTrip();
   else storage.tid=data.thread_id;
   if(data.status==='clarify') {
     el('query').value='';
@@ -33,7 +37,16 @@ function display(data,revision){
       const chip=document.createElement('span');chip.textContent=t;return chip;
     }));
     el('budget').hidden=!b;
-    if(b) el('budget').textContent='Estimated total ₹'+b.total_inr.toLocaleString('en-IN')+(b.budget_inr?' of ₹'+b.budget_inr.toLocaleString('en-IN'):'');
+    if(b){
+      el('budget').textContent='Estimated total ₹'+b.total_inr.toLocaleString('en-IN')+(b.budget_inr?' of ₹'+b.budget_inr.toLocaleString('en-IN'):'');
+      const table=document.createElement('table');
+      for(const [name,value] of Object.entries(b.breakdown)){
+        const row=table.insertRow();
+        row.insertCell().textContent=name.replaceAll('_',' ');
+        row.insertCell().textContent='₹'+value.toLocaleString('en-IN');
+      }
+      el('budget').append(table);
+    }
     render('draft',data.draft);
     el('feedback').value='';
   }
@@ -56,7 +69,8 @@ async function send(path,body){
     const data=await res.json();
     if(!res.ok||data.status==='error')throw Error(data.detail||data.message);
     version=res.headers.get('etag');
-    if(body?.query)storage.original=body.query;
+    if(data.status==='clarify' && body?.query)storage.original=body.query;
+    else if(data.status!=='clarify')storage.removeItem('original');
     display(data,res.headers.get('X-Revision'));
   }catch(e){
     el('notice').textContent=e.message;
@@ -86,10 +100,17 @@ document.onkeydown=e=>{
     else if(!el('review').hidden)el('revise').click();
   }
 };
-el('reset').onclick=()=>{storage.clear();location.reload()};
+el('reset').onclick=()=>{forgetTrip();location.reload()};
 el('pdf').onclick=async()=>{
   const c=trip.constraints;
   const filename='TripMate_'+c.destination.split(',')[0].replace(/[^a-z0-9-]/gi,'_')+'_'+c.start_date+'.pdf';
-  await html2pdf().set({filename,margin:10,jsPDF:{unit:'mm',format:'a4'},pagebreak:{mode:['css'],avoid:['.day','tr']}}).from(el('result')).save();
+  el('pdf').disabled=true;
+  try{
+    await html2pdf().set({filename,margin:10,jsPDF:{unit:'mm',format:'a4'},pagebreak:{mode:['css'],avoid:['.day','tr']}}).from(el('result')).save();
+  }catch{
+    el('notice').textContent='PDF export failed. Retry or use Print to save your plan.';
+  }finally{
+    el('pdf').disabled=false;
+  }
 };
 if(storage.tid)send('state/'+storage.tid);

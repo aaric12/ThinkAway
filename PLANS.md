@@ -41,11 +41,11 @@
 - Milestone 6 — API, frontend and export (PDF §§14, 16):
   - [x] Implement GET /, GET /health, POST /api/plan, POST /api/resume, GET /api/state/{thread_id}; match §14 PlanResponse schema.
   - [x] Validate query length 1–2000, UUID and action; return 422/404 as specified; enforce 120s global timeout and friendly errors.
-  - [ ] Implement all seven UI states: idle, loading, blocked, clarify, awaiting approval, completed, error; render constraints, assumptions, draft, budget, revision counter and final plan.
-  - [ ] Implement JSON fetch, button disabling, sessionStorage restoration, same-conversation clarification, retry, responsive 360px layout, accessible labels and Ctrl+Enter.
-  - [ ] Sanitize Markdown via DOMPurify.sanitize(marked.parse(text)); verify malicious markup cannot execute.
-  - [ ] Implement html2pdf.js A4 export, print CSS and TripMate_<destination>_<date>.pdf filename.
-  - [ ] Verify complete browser flow, restore draft after restart, approve/revise, validation 422 and unknown resume 404, PDF export and plan-another-trip.
+  - [x] Implement all seven UI states: idle, loading, blocked, clarify, awaiting approval, completed, error; render constraints, assumptions, draft, budget, revision counter and final plan.
+  - [x] Implement JSON fetch, button disabling, sessionStorage restoration, same-conversation clarification, retry, responsive 360px layout, accessible labels and Ctrl+Enter.
+  - [x] Sanitize Markdown via DOMPurify.sanitize(marked.parse(text)); verify malicious markup cannot execute.
+  - [x] Implement html2pdf.js A4 export, print CSS and TripMate_<destination>_<date>.pdf filename.
+  - [x] Verify complete browser flow, restore draft after restart, approve/revise, validation 422 and unknown resume 404, PDF export and plan-another-trip.
 - Milestone 7 — Observability, resilience, release (PDF §§17–22):
   - [ ] Enable LangSmith via env, thread/agent metadata, tags and state trace lines; verify traces, redact credentials and PII.
   - [ ] Implement §18 failure matrix: LLM retry once, structured-output retry/defaults, degraded tools, startup failures, MCP health 503, duplicate-resume protection and revision-limit notice.
@@ -68,4 +68,5 @@
   - FastAPI TestClient passed 422, 404, health, plan, restore and approve. Revision count and interrupt ID in HTTP headers preserve §14 body.
 - [x] Audit PDF and initial tree. Git root checkpoint preserves M1–5, CLIs and partial M6. pip check clean, python -m pytest -q 20 passed, both CLI output hashes identical on baseline query. AGENTS.md updated for single application.
 - [x] Consolidation from 3baf52c. Moved MCP client to app, normalization to common/parse.py, agents to app/nodes, direct wrappers to tests. Migrated pytest suite 20 passed before and after removing both reference trees. pyflakes clean.
-- Next action: Verify existing M6 UI and PDF in Chrome.
+- [x] M6 app/templates, static JS and tests/browser.cjs. node --check clean, pytest 20 passed. Chrome 360px seven states, Ctrl+Enter, sanitize, restart, revise, approve, PDF (246870 bytes), reset and retry passed.
+- Next action: M7 tracing and failure matrix.
