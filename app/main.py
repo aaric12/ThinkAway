@@ -109,7 +109,11 @@ async def invalid(request, exc):
 
 @app.get("/")
 async def home(request: Request):
-    return templates.TemplateResponse(request=request, name="index.html")
+    return templates.TemplateResponse(
+        request=request,
+        name="index.html",
+        context={"demo_prices": settings.USE_MOCK_DATA or not settings.SERPAPI_KEY},
+    )
 
 
 @app.get("/health")

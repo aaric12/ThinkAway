@@ -157,3 +157,28 @@ def test_resume_after_model_failure(monkeypatch):
             recovered["status"] == "completed"
             and draft["draft"] in recovered["message"]
         )
+
+
+def test_concurrent_revision():
+    from concurrent.futures import ThreadPoolExecutor
+
+    with TestClient(main.app) as client:
+        draft = client.post("/api/plan", json={"query": GOA})
+
+        def revise(_):
+            return client.post(
+                "/api/resume",
+                headers={"If-Match": draft.headers["etag"]},
+                json={
+                    "thread_id": draft.json()["thread_id"],
+                    "action": "revise",
+                    "feedback": "More beaches",
+                },
+            )
+
+        with ThreadPoolExecutor(2) as pool:
+            a, b = pool.map(revise, range(2))
+        assert (
+            a.json() == b.json()
+            and a.headers["X-Revision"] == b.headers["X-Revision"] == "1"
+        )

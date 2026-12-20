@@ -43,3 +43,11 @@ async def test_overlap():
             and len(s["trace"]) == 6
             and "Demo Air" in s["final_response"]
         )
+
+
+def test_multiple_places_and_dates():
+    c = parse(
+        "Plan a trip to Goa and Pune from Delhi 2027-01-01 to 2027-01-04 budget ₹42,500"
+    )
+    assert c.destination == "Goa, India" and "pune" in c.notes
+    assert c.num_days == 4 and c.budget_inr == 42500

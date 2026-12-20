@@ -31,6 +31,7 @@ function display(data,revision){
     el('query').focus();
   }
   if(pending){
+    el('notice').textContent=data.errors.join(' · ');
     const c=data.constraints,b=data.budget;
     el('counter').textContent='REVISION '+revision;
     el('chips').replaceChildren(...[c.destination,c.start_date,c.num_days+' days',c.travelers+' travelers',...c.assumptions].map(t=>{
@@ -61,6 +62,7 @@ async function send(path,body){
   const steps=['Checking request…','Searching flights and hotels…','Drafting itinerary…'];
   let i=0;
   el('notice').textContent=steps[0];
+  el('notice').scrollIntoView({block:'nearest'});
   const timer=setInterval(()=>el('notice').textContent=steps[++i%3],1800);
   try{
     const headers={'Content-Type':'application/json'};
@@ -73,7 +75,7 @@ async function send(path,body){
     else if(data.status!=='clarify')storage.removeItem('original');
     display(data,res.headers.get('X-Revision'));
   }catch(e){
-    el('notice').textContent=e.message;
+    el('notice').textContent=e instanceof TypeError?'Unable to reach the planner. Check your connection and retry.':e.message;
     el('retry').hidden=false;
   }finally{
     clearInterval(timer);

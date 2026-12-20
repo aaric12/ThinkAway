@@ -53,11 +53,11 @@
   - [ ] Run Docker build and startup when a daemon is available.
   - [ ] Verify traces in a configured LangSmith project.
   - [x] Configure Render PostgreSQL/web service, env vars, stdio default, /health check; verify deploy checklist and note idle cold starts.
-  - [ ] Document setup, run, test, deployment, env vars, API, Mermaid graph, mock mode and Design notes in README.
-  - [ ] Run all §21 scenarios 1–12 and unit tests in mock mode; verify weather failure Notes, no refetch, persistent resume and fourth revision finalization.
-  - [ ] Verify python -m pytest -q, pyflakes and node --check, `uvicorn app.main:app`, all milestone gates, complete .env.example and no committed secrets.
+  - [x] Document setup, run, test, deployment, env vars, API, Mermaid graph, mock mode and Design notes in README.
+  - [x] Run all §21 scenarios 1–12 and unit tests in mock mode; verify weather failure Notes, no refetch, persistent resume and fourth revision finalization.
+  - [x] Verify python -m pytest -q, pyflakes and node --check, `uvicorn app.main:app`, all locally executable milestone gates, complete .env.example and no committed secrets.
 - Decision log:
-  - 2026-12-21 — Adopt PDF v1.0 defaults and milestone order; resolve [TBD] items before affected tasks.
+  - 2026-12-21 — Adopt PDF v1.0 defaults and milestone order; resolve open items before affected tasks.
   - Conda Python 3.11, 19 direct pins from pip resolver. pip check clean. Add files as implemented.
   - Keyless mock uses deterministic logic. Factory smoke passed. Tracing opt-in.
   - Extracted §6 verbatim, schema smoke passed.
@@ -73,4 +73,5 @@
 - [x] M6 app/templates, static JS and tests/browser.cjs. node --check clean, pytest 20 passed. Chrome 360px seven states, Ctrl+Enter, sanitize, restart, revise, approve, PDF (246870 bytes), reset and retry passed.
 - [x] M7 app/main.py, common, nodes, tests/test_resilience.py. pytest 30 passed, pyflakes and JS syntax clean. Tested redaction, callbacks, missing MCP and DB, degraded weather, duplicate versions, failed approval recovery. Hosted traces unavailable without key. Keep MCP 1.x because adapter excludes 2.x.
 - [x] Dockerfile, ignore files, render.yaml and .github/workflows/ci.yml. YAML parsed, Render JSON schema validation passed. Docker unavailable. Streamable HTTP smoke discovered 5 tools and invoked local costs after switching to stateless JSON. pytest 32 passed. Chrome verified A4 and scenario 1 export.
-- Next action: README and independent release audit.
+- [x] Final audit of all 21 PDF pages, README, common/parse.py, agent suggestions, demo banner and test isolation. All 12 scenarios covered in mock mode. python -m pytest -q 34 passed. node tests/browser.cjs passed including forced network failure, two downloads and process restart. pyflakes, compileall, node --check, pip check, git diff --check, settings and Mermaid parity passed. uvicorn app.main:app and GET /health 200. Git credential-pattern scan clean. No remote publishing or deployment.
+- Next action: M7 external verification. Run README Docker smoke test on a Docker host, then check hosted LangSmith spans using synthetic input and a key. CI and Render remain unexecuted pending owner publication and deployment authorization.

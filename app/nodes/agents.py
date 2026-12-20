@@ -73,7 +73,11 @@ def domain(name, tools):
         key = {"flight": "flights", "hotel": "hotels"}.get(name, name)
         errors = []
         if tool and name != "budget" and all(v is not None for v in args.values()):
-            choice = await ask(getattr(prompts, name.upper()), args, tool=tool)
+            choice = await ask(
+                getattr(prompts, name.upper()),
+                {"constraints": c, "tool_arguments": args},
+                tool=tool,
+            )
             if choice and choice != tool.name:
                 raise ValueError("Unexpected tool")
         try:
@@ -205,13 +209,26 @@ def domain(name, tools):
                 ),
                 c,
             )
-            result.suggestions.extend(
-                tips.splitlines()[:4]
-                if tips
-                else [
-                    f"Skip paid activities to save up to INR {result.breakdown['activities']}."
-                ]
-            )
+            amounts = {float(v) for v in result.breakdown.values() if v}
+            suggestions = []
+            for line in (tips or "").splitlines():
+                numbers = {
+                    float(v)
+                    for v in re.findall(r"\d+(?:\.\d+)?", line.replace(",", ""))
+                }
+                if numbers and numbers <= amounts:
+                    suggestions.append(line)
+            if not suggestions:
+                for category, action in (
+                    ("activities", "Skip paid activities"),
+                    (
+                        "local_transport",
+                        "Walk where safe instead of paid local transport",
+                    ),
+                ):
+                    if saving := result.breakdown[category]:
+                        suggestions.append(f"{action} to save up to INR {saving:,.0f}.")
+            result.suggestions.extend(suggestions[:4])
         line = f"{name}: {time.monotonic()-start:.2f}s"
         logging.info(line)
         return {key: result.model_dump(), "errors": errors, "trace": [line]}

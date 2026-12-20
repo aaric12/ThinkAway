@@ -14,27 +14,47 @@ def parse(query, today=None):
         m = re.search(pattern, q)
         return m[1] if m else default
 
-    city = match(
-        r"\b(?:in|to|near|for|visit|around) ([a-z]+(?: (?:delhi|york|pradesh|nadu))?)\b"
-    )
-    if city in ("a", "the", "my", "me", "this", "next", "no", "two"):
-        city = ""
-    places = re.findall(r"\b(?:in|to|near|visit|around) ([a-z]+)", q)
-    places = [
-        v
-        for v in places
-        if v not in {m.lower() for m in calendar.month_name}
-        and v not in ("the", "a", "my", "this", "next", "no")
-    ]
-    if places and (not city or city in {m.lower() for m in calendar.month_name}):
-        city = places[0]
+    # Treat a conjunction as a second stop only when it follows a place.
+    place = r"[a-z]+(?: (?:delhi|york|pradesh|nadu))?"
+    excluded = {m.lower() for m in calendar.month_name} | {
+        "the",
+        "a",
+        "my",
+        "me",
+        "this",
+        "next",
+        "no",
+        "two",
+        "food",
+        "beaches",
+        "history",
+        "temples",
+        "nature",
+        "hiking",
+        "hotels",
+        "flights",
+        "from",
+        "in",
+        "to",
+        "then",
+    }
+    places = []
+    for candidate in re.finditer(rf"\b(?:in|to|near|for|visit|around) ({place})\b", q):
+        name = candidate[1]
+        if name in excluded:
+            continue
+        places.append(name)
+        second = re.match(rf" (?:and|then) ({place})\b", q[candidate.end() :])
+        if second and second[1] not in excluded:
+            places.append(second[1])
+    city = places[0] if places else ""
     origin = match(r"\bfrom ([a-z]+(?: delhi)?)")
     assumptions = []
     days = int(match(r"(\d+)[ -]*days?", 3))
     if re.search(r"\d+ nights?", q):
         days = int(match(r"(\d+) nights?", 2)) + 1
     start = today + timedelta(days=30)
-    iso = match(r"(\d{4}-\d\d-\d\d)")
+    dates = re.findall(r"\d{4}-\d\d-\d\d", q)
     month = next(
         (
             i
@@ -43,8 +63,10 @@ def parse(query, today=None):
         ),
         0,
     )
-    if iso:
-        start = date.fromisoformat(iso)
+    if dates:
+        start = date.fromisoformat(dates[0])
+        if len(dates) > 1:
+            days = (date.fromisoformat(dates[1]) - start).days + 1
     elif month:
         start = date(today.year + int(month <= today.month), month, 1)
         if city == calendar.month_name[month].lower():
@@ -98,7 +120,12 @@ def normalize(c, q):
     if not c.start_date:
         c.start_date = defaults.start_date
         c.assumptions.extend(defaults.assumptions)
-    c.num_days = c.num_days or defaults.num_days
+    if c.end_date and c.num_days is None:
+        c.num_days = (
+            date.fromisoformat(c.end_date) - date.fromisoformat(c.start_date)
+        ).days + 1
+    if c.num_days is None:
+        c.num_days = defaults.num_days
     if (
         not 1 <= c.num_days <= 366
         or not 1 <= c.travelers <= 100
