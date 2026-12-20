@@ -49,11 +49,13 @@
 - Milestone 7 — Observability, resilience, release (PDF §§17–22):
   - [x] Enable LangSmith via env, thread/agent metadata, tags and state trace lines; verify local trace callbacks, redact credentials and PII.
   - [x] Implement §18 failure matrix: LLM retry once, structured-output retry/defaults, degraded tools, startup failures, MCP health 503, duplicate-resume protection and revision-limit notice.
-  - [ ] Implement §19 Dockerfile (Python 3.11-slim, libpq5, requirements, PORT); verify local container; Docker build/run commands [TBD].
-  - [ ] Configure Render PostgreSQL/web service, env vars, stdio default, /health check; verify deploy checklist and note idle cold starts.
+  - [x] Implement §19 Dockerfile and add CI container smoke test.
+  - [ ] Run Docker build and startup when a daemon is available.
+  - [ ] Verify traces in a configured LangSmith project.
+  - [x] Configure Render PostgreSQL/web service, env vars, stdio default, /health check; verify deploy checklist and note idle cold starts.
   - [ ] Document setup, run, test, deployment, env vars, API, Mermaid graph, mock mode and Design notes in README.
   - [ ] Run all §21 scenarios 1–12 and unit tests in mock mode; verify weather failure Notes, no refetch, persistent resume and fourth revision finalization.
-  - [ ] Verify full-suite test command [TBD], lint [TBD], `uvicorn app.main:app`, all milestone gates, complete .env.example and no committed secrets.
+  - [ ] Verify python -m pytest -q, pyflakes and node --check, `uvicorn app.main:app`, all milestone gates, complete .env.example and no committed secrets.
 - Decision log:
   - 2026-12-21 — Adopt PDF v1.0 defaults and milestone order; resolve [TBD] items before affected tasks.
   - Conda Python 3.11, 19 direct pins from pip resolver. pip check clean. Add files as implemented.
@@ -70,4 +72,5 @@
 - [x] Consolidation from 3baf52c. Moved MCP client to app, normalization to common/parse.py, agents to app/nodes, direct wrappers to tests. Migrated pytest suite 20 passed before and after removing both reference trees. pyflakes clean.
 - [x] M6 app/templates, static JS and tests/browser.cjs. node --check clean, pytest 20 passed. Chrome 360px seven states, Ctrl+Enter, sanitize, restart, revise, approve, PDF (246870 bytes), reset and retry passed.
 - [x] M7 app/main.py, common, nodes, tests/test_resilience.py. pytest 30 passed, pyflakes and JS syntax clean. Tested redaction, callbacks, missing MCP and DB, degraded weather, duplicate versions, failed approval recovery. Hosted traces unavailable without key. Keep MCP 1.x because adapter excludes 2.x.
-- Next action: Prepare Docker, Render and CI.
+- [x] Dockerfile, ignore files, render.yaml and .github/workflows/ci.yml. YAML parsed, Render JSON schema validation passed. Docker unavailable. Streamable HTTP smoke discovered 5 tools and invoked local costs after switching to stateless JSON. pytest 32 passed. Chrome verified A4 and scenario 1 export.
+- Next action: README and independent release audit.

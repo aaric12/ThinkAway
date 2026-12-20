@@ -51,3 +51,24 @@ def test_routes_all():
         assert after_supervisor(s) == (
             [a for a in names if a in PARALLEL] or after_collect(s)
         )
+
+
+@pytest.mark.asyncio
+async def test_migrated_baseline():
+    state = await build_graph(TOOLS).ainvoke(
+        {"user_query": "Plan 3 days in Goa from Delhi, budget 35000"}
+    )
+    assert state["selected_agents"] == ORDER
+    assert state["budget"]["budget_inr"] == 35000 and not state["errors"]
+    assert all(
+        h in state["final_response"]
+        for h in ["Flights", "Hotels", "Weather", "Budget", "Day 3"]
+    )
+
+
+@pytest.mark.asyncio
+async def test_invalid_duration():
+    state = await build_graph(TOOLS).ainvoke(
+        {"user_query": "Plan a 9999 day trip to Goa from Delhi"}
+    )
+    assert state["status"] == "clarify" and "flights" not in state

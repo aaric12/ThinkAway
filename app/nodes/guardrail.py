@@ -29,7 +29,7 @@ async def classify(q, revision=False):
             "safe"
             if revision
             or re.search(
-                r"\b(trip|travel|flights?|hotels?|weather|cost|itinerary|visa|safety|local laws|holiday|vacation|weekend|budget|tour|visit|packing|beaches)\b",
+                r"\b(trip|travel|plan(?:ning)? (?:a |my )?\d+[ -]days?|flights?|hotels?|weather|cost|itinerary|visa|safety|local laws|holiday|vacation|weekend|budget|tour|visit|packing|beaches)\b",
                 text,
             )
             else "off_topic"

@@ -28,19 +28,22 @@ async def supervisor(s):
     q = s["user_query"]
     plan = await ask(SUP.format(today=date.today()), q, SupervisorPlan)
     fallback = not plan
-    if not plan:
-        text = q.lower()
-        selected = [a for a in ORDER if a in text]
-        if re.search("how much|cost", text):
-            selected = ["budget"]
-        if "trip" in text or not selected:
-            selected = ORDER
-        plan = SupervisorPlan(
-            constraints=parse(q),
-            selected_agents=selected,
-            reasoning="Matched requested travel services and dependencies.",
-        )
     try:
+        if not plan:
+            text = q.lower()
+            selected = [a for a in ORDER if a in text]
+            if re.search("how much|cost", text):
+                selected = ["budget"]
+            elif (
+                re.search(r"\b(?:plan|trip|holiday|vacation|tour)\b", text)
+                or not selected
+            ):
+                selected = ORDER
+            plan = SupervisorPlan(
+                constraints=parse(q),
+                selected_agents=selected,
+                reasoning="Matched requested travel services and dependencies.",
+            )
         c = normalize(plan.constraints, q)
     except (OverflowError, ValueError):
         return dict(

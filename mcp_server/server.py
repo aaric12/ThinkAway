@@ -12,7 +12,13 @@ from common.providers.hotels import search_hotels
 from common.providers.weather import get_weather
 
 logging.basicConfig(stream=sys.stderr, level=logging.WARNING)
-mcp = FastMCP("tripmate-tools", port=8001, log_level="WARNING")
+mcp = FastMCP(
+    "tripmate-tools",
+    port=8001,
+    stateless_http=True,
+    json_response=True,
+    log_level="WARNING",
+)
 
 
 def expose(fn):
