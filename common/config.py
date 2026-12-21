@@ -25,7 +25,7 @@ class Settings(BaseModel):
     DATABASE_URL: str = Field("postgresql://localhost:5432/tripmate", repr=False)
     LANGSMITH_TRACING: bool = Field(False, repr=False)
     LANGSMITH_API_KEY: str = Field("", repr=False)
-    LANGSMITH_PROJECT: str = Field("tripmate-ai", repr=False)
+    LANGSMITH_PROJECT: str = Field("thinkaway", repr=False)
     PORT: int = Field(8000, repr=False)
     DEFAULT_CURRENCY: Literal["INR"] = Field("INR", repr=False)
     MAX_REVISIONS: int = Field(3, ge=0, repr=False)
@@ -36,5 +36,6 @@ settings = Settings(
     **{k: os.environ[k] for k in Settings.model_fields if k in os.environ}
 )
 os.environ.update(LANGSMITH_HIDE_INPUTS="true", LANGSMITH_HIDE_OUTPUTS="true")
+os.environ.setdefault("LANGSMITH_PROJECT", settings.LANGSMITH_PROJECT)
 if not settings.LANGSMITH_API_KEY:
     os.environ["LANGSMITH_TRACING"] = "false"

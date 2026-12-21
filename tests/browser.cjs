@@ -28,6 +28,12 @@ async function test(){
     p.on('pageerror',e=>console.error(e.message));
     p.on('console',msg=>{if(msg.type()==='error')console.error(msg.text().slice(0,160))});
     await p.goto(base);
+    assert.equal(await p.title(),'ThinkAway · Multi-Agent AI Travel Planning Platform');
+    assert.equal(await p.innerText('.wordmark'),'ThinkAway');
+    assert.equal(await p.innerText('.tagline'),'Think smart. Get away.');
+    assert.equal(await p.locator('.wordmark').evaluate(el=>getComputedStyle(el).color),'rgb(21, 62, 53)');
+    assert.equal(await p.locator('.wordmark span').evaluate(el=>getComputedStyle(el).color),'rgb(217, 133, 72)');
+    assert.equal(await p.locator('body').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(245, 243, 235)');
     async function submit(text){
       await p.fill('#query',text);
       await p.press('#query','Control+Enter');
@@ -55,10 +61,12 @@ async function test(){
     const download=p.waitForEvent('download');
     await p.click('#pdf');
     const pdf=await download;
-    assert.match(pdf.suggestedFilename(),/^TripMate_Goa_\d{4}-\d\d-\d\d.pdf$/);
+    assert.match(pdf.suggestedFilename(),/^ThinkAway_Goa_\d{4}-\d\d-\d\d.pdf$/);
     const bytes=require('node:fs').readFileSync(await pdf.path());
     assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
     assert(bytes.length>20000);
+    assert(bytes.includes('/Title (ThinkAway travel plan)'));
+    assert(bytes.includes('/Author (ThinkAway)'));
     assert.match(bytes.toString('latin1'),/MediaBox\s*\[0(?:\.0*)? 0(?:\.0*)? 595\.\d+ 841\.\d+/);
     console.log('PDF bytes',bytes.length);
     await p.click('#reset');

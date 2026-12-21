@@ -118,13 +118,13 @@ async def test_tracing():
         {"user_query": GOA},
         config={
             "callbacks": [tracer],
-            "tags": ["tripmate"],
+            "tags": ["thinkaway"],
             "metadata": {"thread_id": str(uuid4())},
         },
     )
     tracer.wait_for_futures()
     calls = [call.kwargs for call in client.create_run.call_args_list]
-    assert any(c["name"] == "supervisor" and "tripmate" in c["tags"] for c in calls)
+    assert any(c["name"] == "supervisor" and "thinkaway" in c["tags"] for c in calls)
     assert any(
         c["extra"]["metadata"].get("agent") == "flight"
         and "hotel" in c["extra"]["metadata"]["selected_agents"]

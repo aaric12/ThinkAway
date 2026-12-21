@@ -4,7 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:,">
-<title>TripMate AI · Trip planner</title>
+<title>ThinkAway · Multi-Agent AI Travel Planning Platform</title>
+<meta name="application-name" content="ThinkAway">
+<meta name="description" content="ThinkAway — Multi-Agent AI Travel Planning Platform. Think smart. Get away.">
+<meta name="theme-color" content="#153E35">
 <link rel="stylesheet" href="/static/css/style.css">
 <script defer crossorigin="anonymous" integrity="sha384-QvXNYvhpa+lukFijvdYPjJP+Qm5GmSdn1bMcP3nmWpGuIacZRn49EQA41RxKqYFT" src="https://cdnjs.cloudflare.com/ajax/libs/marked/18.4.2/lib/marked.umd.js"></script>
 <script defer crossorigin="anonymous" integrity="sha384-Zde7GXYEqivtf6MDEdlJYlSvFw8HvMuFNe97MxA/ZaALvsMNSB/+vUheqcIZyTlL" src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.5.2/purify.min.js"></script>
@@ -12,7 +15,13 @@
 <script defer src="/static/js/app.js"></script>
 </head>
 <body>
-<header><b>✈ &nbsp; TripMate AI</b><span>TRAVEL PLANNER &nbsp; / &nbsp; INR</span></header>
+<header>
+<div class="identity">
+<b class="wordmark">Think<span>Away</span></b>
+<div class="tagline">Think smart. Get away.</div>
+</div>
+<span class="category">TRAVEL PLANNER &nbsp; / &nbsp; INR</span>
+</header>
 <main>
 {% if demo_prices %}<small>DEMO · Simulated flight and hotel prices</small>{% endif %}
 <p id="notice" role="status"></p>

@@ -13,7 +13,7 @@ from common.providers.weather import get_weather
 
 logging.basicConfig(stream=sys.stderr, level=logging.WARNING)
 mcp = FastMCP(
-    "tripmate-tools",
+    "thinkaway-tools",
     port=8001,
     stateless_http=True,
     json_response=True,

@@ -106,10 +106,18 @@ document.onkeydown=e=>{
 el('reset').onclick=()=>{forgetTrip();location.reload()};
 el('pdf').onclick=async()=>{
   const c=trip.constraints;
-  const filename='TripMate_'+c.destination.split(',')[0].replace(/[^a-z0-9-]/gi,'_')+'_'+c.start_date+'.pdf';
+  const filename='ThinkAway_'+c.destination.split(',')[0].replace(/[^a-z0-9-]/gi,'_')+'_'+c.start_date+'.pdf';
   el('pdf').disabled=true;
   try{
-    await html2pdf().set({filename,margin:10,jsPDF:{unit:'mm',format:'a4'},pagebreak:{mode:['css'],avoid:['.day','tr']}}).from(el('result')).save();
+    const plan=el('result').cloneNode(true);
+    plan.removeAttribute('id');
+    plan.prepend(document.querySelector('header .identity').cloneNode(true));
+    await html2pdf().set({filename,margin:10,jsPDF:{unit:'mm',format:'a4'},pagebreak:{mode:['css'],avoid:['.day','tr']}}).from(plan).toPdf()
+      .get('pdf').then(pdf=>pdf.setProperties({
+        title:'ThinkAway travel plan',
+        author:'ThinkAway',
+        subject:'Think smart. Get away.'
+      })).save();
   }catch{
     el('notice').textContent='PDF export failed. Retry or use Print to save your plan.';
   }finally{

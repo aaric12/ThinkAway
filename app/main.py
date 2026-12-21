@@ -54,7 +54,12 @@ async def lifespan(app):
         yield
 
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(
+    title="ThinkAway",
+    description="Multi-Agent AI Travel Planning Platform",
+    summary="Think smart. Get away.",
+    lifespan=lifespan,
+)
 
 templates = Jinja2Templates(directory="app/templates")
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
@@ -133,8 +138,8 @@ async def execute(uid, response, body=None, version=None):
     tid = str(uid)
     cfg = dict(
         configurable=dict(thread_id=tid),
-        metadata=dict(thread_id=tid, app="tripmate"),
-        tags=["tripmate"],
+        metadata=dict(thread_id=tid, app="thinkaway"),
+        tags=["thinkaway"],
         run_name="trip_plan",
     )
     g = app.state.graph
@@ -205,7 +210,7 @@ async def execute(uid, response, body=None, version=None):
                     for line in s.get("trace", [])[
                         len(before.values.get("trace", [])) if before else 0 :
                     ]:
-                        logger.info("tripmate %s", line)
+                        logger.info("thinkaway %s", line)
                 return PlanResponse(
                     thread_id=tid,
                     status="awaiting_approval" if pending else s["status"],

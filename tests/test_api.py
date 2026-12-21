@@ -9,6 +9,12 @@ from app.main import app
 def test_api():
     with TestClient(app) as client:
         assert client.get("/health").json() == {"status": "ok"}
+        info = client.get("/openapi.json").json()["info"]
+        assert info["title"] == "ThinkAway"
+        assert info["description"] == "Multi-Agent AI Travel Planning Platform"
+        assert info["summary"] == "Think smart. Get away."
+        for route in ("/docs", "/redoc"):
+            assert "<title>ThinkAway" in client.get(route).text
         for data in [
             {"query": ""},
             {"query": "a" * 2001},

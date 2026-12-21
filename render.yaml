@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: tripmate-ai
+    name: thinkaway
     runtime: docker
     region: singapore
     plan: starter

@@ -1,7 +1,8 @@
-- Objective: Build TripMate AI, a multi-agent travel planner with MCP, resumable human approval, PDF export, and Docker/Render deployment.
+- Objective: Build ThinkAway, the Multi-Agent AI Travel Planning Platform with MCP, resumable human approval, PDF export, and Docker/Render deployment.
+- Brand: ThinkAway (thinkaway). Tagline “Think smart. Get away.” Use forest #153E35 for Think, terracotta #D98548 for Away, warm ivory #F5F3EB and white #FFFFFF. Preserve historical PDF, database names, MCP alias, tool contracts and checkpoint identifiers.
 - Scope guardrail: Follow PLANS.md in order and continue automatically. Keep one web app. Reference CLIs live in the initial Git checkpoint only.
 - Stack & key paths:
-  - Use Python 3.11 (Conda tripmate), LangGraph, LangChain, Pydantic, FastMCP, langchain-mcp-adapters, httpx, tenacity.
+  - Use Python 3.11 (Conda thinkaway, existing tripmate environments supported), LangGraph, LangChain, Pydantic, FastMCP, langchain-mcp-adapters, httpx, tenacity.
   - Use FastAPI/uvicorn, Jinja2, PostgreSQL/AsyncPostgresSaver, psycopg, LangSmith, Docker/Render.
   - Use HTML/CSS/vanilla JS, marked.js, DOMPurify, html2pdf.js; no frontend build step.
   - Keep config, LLM factory, schemas and providers in common/; keep prompts in app/prompts.py.
@@ -9,7 +10,7 @@
   - Preserve app/main.py, app/state.py, app/graph.py, app/nodes/, app/templates/index.html, app/static/, tests/.
   - Protect .env, secrets, __pycache__/, .venv/, generated *.pdf and build outputs; never commit credentials or generated outputs; maintain .env.example.
 - Verification commands:
-  - Setup: `conda create -n tripmate python=3.11 -y`; `conda activate tripmate`; `pip install -r requirements.txt`.
+  - Setup: `conda create -n thinkaway python=3.11 -y`; `conda activate thinkaway`; `pip install -r requirements.txt`.
   - Environment: `cp .env.example .env` only if .env does not exist; fill secrets externally.
   - Provider tests: `pytest tests/test_providers.py`.
   - Run python -m pytest -q, pyflakes app common mcp_server tests and node --check app/static/js/app.js. See README for Docker.

@@ -1,4 +1,8 @@
-# TripMate AI
+# ThinkAway
+
+**Think smart. Get away.**
+
+Multi-Agent AI Travel Planning Platform
 
 Plan a trip in plain English, review a draft and download the approved plan as an A4 PDF. A weather question takes a shorter route through the same graph. Prices are INR estimates. The app never makes reservations or payments.
 
@@ -10,7 +14,7 @@ Use Python 3.11, Conda and a running PostgreSQL database with permission to crea
 
 ```sh
 conda env create -f environment.yml   # first installation only
-conda activate tripmate
+conda activate thinkaway
 python -m pip install -r requirements.txt
 test -f .env || cp .env.example .env
 createdb tripmate   # only for a new local database with PostgreSQL CLI installed
@@ -19,7 +23,7 @@ createdb tripmate   # only for a new local database with PostgreSQL CLI installe
 Set DATABASE_URL in the local .env to your own PostgreSQL URL. The example assumes the current local user has access. Keep .env private. Start with simulated data and no paid calls.
 
 ```sh
-conda activate tripmate
+conda activate thinkaway
 USE_MOCK_DATA=true OPENAI_API_KEY='' LANGSMITH_TRACING=false uvicorn app.main:app
 ```
 
@@ -122,7 +126,7 @@ See [.env.example](.env.example) for every default. Process variables override t
 | SERPAPI_KEY | Enables Google Flights and Hotels via SerpAPI when mocks are off. Missing key falls back to labeled demo data. Real weather uses Open-Meteo and previous-year observations beyond the forecast window. |
 | AMADEUS_CLIENT_ID, AMADEUS_CLIENT_SECRET | Reserved by the specification. This implementation uses SerpAPI. Leave both blank. |
 | MCP_TRANSPORT, MCP_SERVER_URL | stdio by default. For local HTTP run `MCP_TRANSPORT=streamable-http python -m mcp_server.server` separately, then set the same transport for Uvicorn and use http://127.0.0.1:8001/mcp. Keep tools private. |
-| LANGSMITH_TRACING, LANGSMITH_API_KEY, LANGSMITH_PROJECT | Opt in with true and a secret key. Look for trip_plan runs in tripmate-ai. Check tags, node spans and tool metadata using synthetic prompts first. Inputs and outputs are hidden. |
+| LANGSMITH_TRACING, LANGSMITH_API_KEY, LANGSMITH_PROJECT | Opt in with true and a secret key. Look for trip_plan runs in the configured project (default thinkaway). Check tags, node spans and tool metadata using synthetic prompts first. Inputs and outputs are hidden. |
 | TOOL_TIMEOUT_SECONDS, MAX_REVISIONS | 25 per tool and 3 changes. Graph requests have a 120 second deadline. HTTP providers retry transient failures twice. Model calls retry once. |
 | DEFAULT_CURRENCY, PORT | INR only. Docker reads PORT or defaults to 8000. For bare Uvicorn pass --port explicitly to override 8000. |
 
@@ -148,7 +152,7 @@ Responses include thread_id, status, message, draft, constraints, budget, routin
 Use an isolated PostgreSQL database. Tests persist synthetic threads. Never use a production database.
 
 ```sh
-conda activate tripmate
+conda activate thinkaway
 createdb tripmate_test  # once
 export DATABASE_URL=postgresql://localhost:5432/tripmate_test
 export USE_MOCK_DATA=true OPENAI_API_KEY='' LANGSMITH_TRACING=false
@@ -169,18 +173,22 @@ The browser test starts and restarts Uvicorn on port 18761, checks 360px layout,
 Use a database reachable from the container. On Docker Desktop replace localhost in the database URL with host.docker.internal for a host database. Supply DATABASE_URL through the shell or a secret manager. The container does not include .env.
 
 ```sh
-docker build -t tripmate .
-docker run --rm --name tripmate -p 8000:8000 -e PORT=8000 -e DATABASE_URL -e USE_MOCK_DATA=true tripmate
+docker build -t thinkaway .
+docker run --rm --name thinkaway -p 8000:8000 -e PORT=8000 -e DATABASE_URL -e USE_MOCK_DATA=true thinkaway
 # In another terminal
 curl -fsS http://127.0.0.1:8000/health
 ```
 
 ## Publishing and Render
 
-1. Review `git status --short` and `git log --oneline`. Create an empty GitHub repository. Set `REPO_URL` to its SSH URL, then run `git remote add origin "$REPO_URL"` and `git push -u origin main`. Require the Verify TripMate workflow to pass.
+1. Review `git status --short` and `git log --oneline`. Create an empty GitHub repository named `ThinkAway`. Set `REPO_URL` to its SSH URL, then run `git remote add origin "$REPO_URL"` and `git push -u origin main`. Require the Verify ThinkAway workflow to pass.
 2. In Render select New → Blueprint, connect the repository and review [render.yaml](render.yaml). The proposed Singapore Starter web service and Basic database are **paid resources**. Review costs before applying. The Blueprint connects the internal database URL, disables external database access and selects one instance, stdio and /health. Automatic redeploys are disabled.
 3. For manual setup create Render Postgres and a Docker web service in the same region. Set DATABASE_URL from the internal connection string, USE_MOCK_DATA=true, MCP_TRANSPORT=stdio and health path /health. Let Render supply PORT. Configure optional secrets in the dashboard. Use a private service or access gate until abuse controls are in place.
 4. Check /health, submit the Goa example, restart the web service, restore the draft and approve. Check a PDF download and optional LangSmith spans. Free web services can sleep when idle, delaying the first request. See [Blueprint fields](https://render.com/docs/blueprint-spec), [Postgres connections](https://render.com/docs/postgresql-creating-connecting) and [free service limits](https://render.com/docs/free).
+
+## Existing installations
+
+The project identifier is `thinkaway`. Existing installations can still use `conda activate tripmate` instead of creating a new environment. Existing .env values, including any LangSmith project override, take precedence. PostgreSQL databases `tripmate` and `tripmate_test`, Render database `tripmate-db`, MCP session alias `tripmate`, tool names and checkpoint thread IDs are unchanged. The historical source is `TripMate_AI_Build_Specification.pdf`. New exports use `ThinkAway_<destination>_<date>.pdf`.
 
 ## Design notes and security boundaries
 

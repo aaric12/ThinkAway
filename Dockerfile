@@ -1,4 +1,6 @@
 FROM python:3.11-slim
+LABEL org.opencontainers.image.title="ThinkAway" \
+      org.opencontainers.image.description="Multi-Agent AI Travel Planning Platform"
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends libpq5 \

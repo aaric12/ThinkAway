@@ -1,4 +1,4 @@
-name: Verify TripMate
+name: Verify ThinkAway
 on: [push, pull_request]
 permissions:
   contents: read
@@ -37,9 +37,9 @@ jobs:
       - run: python -m pytest -q
       - run: npm install --no-save --no-package-lock playwright-core@1.62.1
       - run: node tests/browser.cjs
-      - run: docker build -t tripmate .
+      - run: docker build -t thinkaway .
       - name: Smoke test container on a custom port
         run: |
-          docker run -d --name planner --network host -e DATABASE_URL -e PORT=8090 tripmate
+          docker run -d --name thinkaway --network host -e DATABASE_URL -e PORT=8090 thinkaway
           curl --retry 15 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:8090/health
-          docker stop planner
+          docker stop thinkaway

@@ -1,3 +1,7 @@
+# ThinkAway — Multi-Agent AI Travel Planning Platform
+
+Think smart. Get away.
+
 - Goal: Preserve three milestones in Git and the deployable, safe, resumable travel-planning web app specified in the PDF.
 - Non-goals:
   - Real bookings/payments; user accounts/login.
@@ -44,7 +48,7 @@
   - [x] Implement all seven UI states: idle, loading, blocked, clarify, awaiting approval, completed, error; render constraints, assumptions, draft, budget, revision counter and final plan.
   - [x] Implement JSON fetch, button disabling, sessionStorage restoration, same-conversation clarification, retry, responsive 360px layout, accessible labels and Ctrl+Enter.
   - [x] Sanitize Markdown via DOMPurify.sanitize(marked.parse(text)); verify malicious markup cannot execute.
-  - [x] Implement html2pdf.js A4 export, print CSS and TripMate_<destination>_<date>.pdf filename.
+  - [x] Implement html2pdf.js A4 export, print CSS and ThinkAway_<destination>_<date>.pdf filename.
   - [x] Verify complete browser flow, restore draft after restart, approve/revise, validation 422 and unknown resume 404, PDF export and plan-another-trip.
 - Milestone 7 — Observability, resilience, release (PDF §§17–22):
   - [x] Enable LangSmith via env, thread/agent metadata, tags and state trace lines; verify local trace callbacks, redact credentials and PII.
@@ -83,5 +87,11 @@
 - [x] node tests/browser.cjs passed in Chrome at 360 px with process restart, malicious markup, revision, approval, A4 download (272500 bytes), four-day Goa PDF, reset and deliberate network abort with retry. pyflakes, Black check (33 files), compileall, node --check for both scripts, pip check and git diff --check clean.
 - [x] pip-audit of 80 installed package versions including all 19 pins found no known vulnerabilities. No matches in Git history for checked key patterns or configured secret values. Settings keys match .env.example. Render JSON schema validation and CI YAML parsing passed. No push or deployment.
 - [ ] External gates remain open. Docker CLI absent. Hosted LangSmith, live model and SerpAPI calls, GitHub Actions and Render runtime unverified. Before public exposure restrict access, rate-limit, set spending limits and checkpoint retention, protect bearer UUIDs in logs, and retain single-worker coordination.
+
+## ThinkAway rebrand
+
+- [x] Checkpoint a0f566a preserves the audited application before branding changes. Updated app/templates, static CSS and JS, FastAPI metadata, export metadata and filenames, tracing defaults, MCP display name, Docker, Render, CI, environment.yml, .env.example, README, AGENTS and tests.
+- [x] python -m pytest -q passed 38 tests. Chrome browser flow passed with two Uvicorn starts, health, 360px wordmark colors, tagline, title, restore, approval and A4 download. Verified OpenAPI, Swagger and ReDoc in TestClient. Rendered the 276850-byte PDF and verified the visible wordmark, tagline, metadata and ThinkAway filename. Pyflakes, node --check, git diff --check, CI YAML parsing and Render schema validation passed.
+- [x] Legacy search reviewed. Retain tripmate and tripmate_test databases, tripmate-db on Render, tripmate MCP alias, existing Conda environment, existing .env overrides and original TripMate_AI_Build_Specification.pdf. No checkpoint or tool contract changes. No remote configured, push or deployment.
 
 - Next action: Run the Docker smoke test on a Docker host, then verify hosted integrations with authorized test credentials. Publishing and deployment require separate authorization.
