@@ -4,7 +4,9 @@
 
 Travel planning often means reconciling flight prices, hotel totals, daily expenses and weather across separate tabs. ThinkAway turns a natural-language request into a saved, reviewable plan. Ask for one service or a complete itinerary, compare options in INR, revise the draft and export the approved plan as an A4 PDF.
 
-**Release scope** — Restricted portfolio demonstrations. The local walkthrough requires no paid keys. Live results are snapshots. ThinkAway cannot book travel or accept payments.
+[Open ThinkAway](https://thinkaway.onrender.com) · [Health](https://thinkaway.onrender.com/health) · [Provider activation guide](docs/operations.md#public-demo-provider-activation)
+
+**Release scope** — Portfolio demonstration with open public registration. The local walkthrough requires no paid keys. Live results are snapshots. ThinkAway cannot book travel or accept payments.
 
 ![ThinkAway planner showing a simulated Delhi to Goa draft, flight options, agent status and review controls](docs/screenshots/planner.png)
 
@@ -188,13 +190,13 @@ curl -fsS http://127.0.0.1:8000/health
 
 **Zero-cost gate.** Use a free Hobby workspace with no payment method, no add-ons and enough remaining free usage. [Render's Free limits](https://render.com/docs/free) include shared instance hours, bandwidth and build minutes. Excess bandwidth or builds can incur charges with a payment method. Accept suspension or disabled builds instead. Check the existing Neon project's plan, usage and overage settings independently. Stop if a payment method, upgrade or any charge is required. A free web service cannot guarantee a zero total bill on a separately billed workspace or database.
 
-**Access gate.** The landing page is public. Registration is currently open. Mock mode changes data sources and does not restrict signups. Before opening the site to reviewers, the proposed server-side policy is to require a single-use, expiring invitation for `POST /api/register`, with only a digest stored and atomic redemption during registration. Keep the landing page and existing login accessible. This requires separate approval and is not implemented.
+**Public access.** Anyone may register and sign in. Planning and saved trips require a session and ownership checks. Registration and login throttles and planning quotas remain active. Mock mode changes data sources and does not restrict signups. Use synthetic trip details and a unique password.
 
-#### Dashboard steps after approval
+#### Initial setup for a new deployment
 
 1. Review the gates above and back up the existing Neon database. Startup applies additive migrations. Do not create another database.
 2. In the [Render Dashboard](https://dashboard.render.com/), choose **New → Blueprint** and connect **aaric12/ThinkAway**. Select branch **main**, name **thinkaway** and root path **render.yaml**. Follow the [Blueprint setup guide](https://render.com/docs/infrastructure-as-code).
-3. Enter the two **values only** from private `.env.neon` in the corresponding Render secret fields. Never paste the file, surrounding quotes or the variable names into the value fields. Use the same Neon endpoint, role and database. Copy nothing from `.env` for this demo.
+3. Set the three dashboard mode switches to the initial values below. Enter the two **values only** from private `.env.neon` in the corresponding Render secret fields. Never paste the file, surrounding quotes or the variable names into the value fields. Use the same Neon endpoint, role and database. Copy nothing from `.env` for this demo.
 4. Check the proposed resources and settings below. Require exactly one Free web service in Singapore at $0, one instance, no extras and no provider keys. If Free is unavailable, stop. Turn off Blueprint **Auto Sync** separately from the service's auto-deploy setting. Confirm the setting in the Blueprint dashboard before any future pushes.
 5. Only when authorized, choose **Deploy Blueprint**. Verify HTTPS and `GET /health` returning `{"status":"ok"}`. Test a synthetic account, draft restoration after restart, approval and PDF export. Keep live services disabled.
 
@@ -202,7 +204,8 @@ curl -fsS http://127.0.0.1:8000/health
 |---|---|
 | `NEON_DIRECT_URL`, `NEON_POOLED_URL` | Private values from `.env.neon`, supplied at setup |
 | `THINKAWAY_DB=neon`, `COOKIE_SECURE=true`, `LOW_MEMORY_MODE=true` | Blueprint |
-| `LLM_PROVIDER=demo`, `USE_MOCK_DATA=true`, `MCP_TRANSPORT=stdio`, `LANGSMITH_TRACING=false` | Blueprint |
+| `MCP_TRANSPORT=stdio` | Blueprint |
+| `LLM_PROVIDER=demo`, `USE_MOCK_DATA=true`, `LANGSMITH_TRACING=false` | Initial dashboard settings only. Existing values survive Blueprint sync. |
 | `PORT` | Provided by Render |
 
 Do not set `DATABASE_URL`, `GROQ_API_KEY`, `OPENAI_API_KEY`, `SERPAPI_KEY` or `LANGSMITH_API_KEY` for this profile. Never use `VITE_*` for secrets.
@@ -211,7 +214,7 @@ Free services sleep after 15 idle minutes. Allow roughly a minute or longer for 
 
 ## Security and limitations
 
-- Argon2id, seven-day HttpOnly sessions, CSRF checks, owner checks and conditional review writes protect account operations. Registration is open to anyone who can reach the site. The approved 6–12 character password rule and lack of recovery require review before public access.
-- PostgreSQL enforces account, authentication, concurrency, daily and monthly limits. Cached searches avoid outbound charges. Token reservations reconcile with reported usage. Review [suggested demo limits](docs/operations.md#suggested-restricted-portfolio-profile) against actual provider allowances.
+- Argon2id, seven-day HttpOnly sessions, CSRF checks, owner checks and conditional review writes protect account operations. Registration is open to anyone who can reach the site. The approved 6–12 character password rule and lack of recovery remain limitations for a public demo. Use a unique demo password and avoid personal data.
+- PostgreSQL enforces account, authentication, concurrency, daily and monthly limits. Cached searches avoid outbound charges. Token reservations reconcile with reported usage. Review [suggested demo limits](docs/operations.md#public-demo-provider-activation) against actual provider allowances.
 - Before staging, inspect `git status --short`. Enable the optional local check with `git config --local core.hooksPath .githooks` if no other hooks are configured. Run `python .githooks/pre-commit` after staging. It checks the index for private paths and common credential patterns. Review changes manually and enable repository push protection where available. Local hooks can be bypassed.
 - Future work includes checkpoint erasure and retention policies, verified account recovery and more robust pagination for long rasterized PDFs. Removing a saved trip currently revokes access while checkpoints remain. Hotel estimates assume one room. Train and bus planning remain deferred.

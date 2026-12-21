@@ -152,17 +152,48 @@ Only the final hosted readback confirmation verifies receipt. HTTP 403 requires 
 
 **Neon.** Applied additive migration 003 through the application migration runner. Confirmed one migration record and its active-workflow index, repeat startup, TLS verification, quota denial and usage reconciliation on direct and pooled connections. Synthetic quota transactions were rolled back and checked for absence. No user, trip or historical checkpoint was removed. Startup checks used demo reasoning and mock travel tools. No new hosted model, travel or LangSmith test was conducted. Docker image execution, OS package scanning, Render ingress, live proxy trust and backup recovery remain unverified.
 
-### Suggested restricted portfolio profile
+### Public demo provider activation
 
-These suggested environment overrides have not been applied. Prefer keyless demo reasoning and simulated travel data for restricted demonstrations. For a supervised live demonstration, one full request normally needs one flight and one hotel search, with possible extra lookups. One planning submission, three changes and approval use five writes before clarifications. The following allows one such sequence and one clarification per ten minutes. The monthly travel cap permits at most twenty pairs of searches before retries or lookups. Set lower ceilings if the key is shared or has less remaining capacity. No subscription allowance was inferred.
+**Pending approval.** Keep `LLM_PROVIDER=demo`, `USE_MOCK_DATA=true` and `LANGSMITH_TRACING=false` until the owner verifies remaining free allowances, terms and overage settings and privately configures the credentials. Never store a future live switch with Save only. A subsequent deployment could activate it.
 
-| Controls | Current settings | Suggested |
-|---|---|---|
-| PLANS_PER_10_MIN / LIVE_PLANS_PER_10_MIN / PLANS_PER_DAY | 20 / 6 / 50 | 10 / 6 / 10 |
-| MAX_CONCURRENT_WORKFLOWS / MAX_WORKFLOW_TOKENS | 4 / 64000 | 2 / 32000 |
-| REGISTER_IP_PER_10_MIN / REGISTER_EMAIL_PER_10_MIN | 60 / 8 | 5 / 3 |
-| LOGIN_IP_PER_10_MIN / LOGIN_EMAIL_PER_10_MIN | 60 / 8 | 15 / 5 |
-| SERPAPI_PER_MINUTE / SERPAPI_PER_DAY / SERPAPI_PER_MONTH | 12 / 20 / 100 | 4 / 6 / 40 |
-| OPEN_METEO_PER_MINUTE / OPEN_METEO_PER_DAY / OPEN_METEO_PER_MONTH | 60 / 500 / 5000 | 10 / 40 / 500 |
-| GROQ_PER_DAY / GROQ_PER_MONTH | 250 / 3000 | 60 / 600 |
-| OPENAI_PER_DAY / OPENAI_PER_MONTH | 250 / 3000 | 0 / 0 when unused |
+1. Open the existing ThinkAway web service in Render → Environment. Keep the existing private Neon pair, `THINKAWAY_DB=neon`, `LOW_MEMORY_MODE=true`, `COOKIE_SECURE=true` and `MCP_TRANSPORT=stdio`. Keep the Free plan and one instance. Do not create another service.
+2. If Blueprint-managed, verify the linked revision uses `sync: false` for the three switches and both Neon values. Review its proposed changes before syncing. [Render ignores these entries on updates](https://render.com/docs/blueprint-spec). Keep Blueprint Auto Sync and service auto-deploys off. For a manually created service edit its environment directly.
+3. Check the account dashboards and confirm non-commercial eligibility for [Open-Meteo](https://open-meteo.com/en/pricing). Its free endpoints need no key. Travel mode enables weather, geocoding, Google Flights and Google Hotels together. Set provider-side hard usage limits where available. If charges cannot be ruled out, leave the affected integration off.
+4. Copy only `GROQ_API_KEY`, `SERPAPI_KEY` and `LANGSMITH_API_KEY` from the private backend configuration into matching Render secret fields. Never import the whole dotenv file. Leave OpenAI credentials unset. Keep the three switches in demo mode until activation is approved.
+5. After approval, set the limits first, then use the following values in the dashboard. Use **Save and deploy** to apply each stage. Verify a short synthetic plan after each change. Enable Groq first with simulated prices, then live travel, then tracing. Both the query and revisions may reach the selected model provider.
+
+~~~dotenv
+LLM_PROVIDER=groq
+MODEL_NAME=openai/gpt-oss-20b
+USE_MOCK_DATA=false
+LANGSMITH_TRACING=true
+LANGSMITH_ENDPOINT=https://aws.api.smith.langchain.com
+LANGSMITH_PROJECT=ThinkAway
+~~~
+
+**Proposed starting ceilings only.** These are application limits, not confirmed entitlements. Reduce them to fit remaining free balances after allowing for usage by other clients. Do not raise a stricter existing limit. Keep existing login and registration protections.
+
+~~~dotenv
+PLANS_PER_10_MIN=6
+LIVE_PLANS_PER_10_MIN=6
+PLANS_PER_DAY=8
+MAX_CONCURRENT_WORKFLOWS=1
+MAX_WORKFLOW_TOKENS=32000
+GROQ_PER_DAY=24
+GROQ_PER_MONTH=300
+SERPAPI_PER_MINUTE=4
+SERPAPI_PER_DAY=4
+SERPAPI_PER_MONTH=30
+OPEN_METEO_PER_MINUTE=8
+OPEN_METEO_PER_DAY=24
+OPEN_METEO_PER_MONTH=240
+OPENAI_PER_DAY=0
+OPENAI_PER_MONTH=0
+SEARCH_CACHE_SECONDS=300
+~~~
+
+A full plan plus a revision and approval previously used about nine model calls. Airport lookups and retries can also consume scarce search capacity. These caps prioritize a small public trial and may interrupt planning. Multiple accounts can deplete the shared pool. Groq RPM, TPM and daily token limits are separate from the per-thread token ceiling. UTC app counters do not necessarily match provider billing windows. Check [Groq](https://console.groq.com/docs/rate-limits) and [SerpApi](https://serpapi.com/pricing) directly.
+
+There is no app-level monthly trace cap. Start with at most 250 base traces per month and no extended retention in a dedicated [LangSmith workspace](https://docs.langchain.com/langsmith/usage-and-billing) if supported within the confirmed balance. Leave tracing off if a zero-cost boundary cannot be ensured. Do not change shared workspace limits without checking other projects.
+
+Check HTTPS health, session flags, flight and hotel price sources, weather labels, revision without new searches, approval, PDF and hosted trace readback. Health alone does not verify providers. To roll back, restore the three initial switches together and redeploy. Remove unused provider credentials after disabling them.

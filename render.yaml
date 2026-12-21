@@ -18,11 +18,12 @@ services:
         sync: false
       - key: NEON_POOLED_URL
         sync: false
+      # Set these switches in Render. Subsequent syncs must preserve the active mode.
       - key: LLM_PROVIDER
-        value: demo
+        sync: false
       - key: USE_MOCK_DATA
-        value: "true"
+        sync: false
       - key: MCP_TRANSPORT
         value: stdio
       - key: LANGSMITH_TRACING
-        value: "false"
+        sync: false
