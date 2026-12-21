@@ -13,7 +13,7 @@ async def checkpoint_pool(stack):
         settings.DATABASE_URL,
         open=False,
         min_size=1,
-        max_size=4,
+        max_size=2 if settings.LOW_MEMORY_MODE else 4,
         timeout=15,
         check=AsyncConnectionPool.check_connection,
         kwargs={"autocommit": True, "prepare_threshold": None, "row_factory": dict_row},
@@ -26,7 +26,7 @@ async def open_database(stack):
         settings.DATABASE_URL,
         open=False,
         min_size=1,
-        max_size=8,
+        max_size=3 if settings.LOW_MEMORY_MODE else 8,
         timeout=15 if settings.hosted else 8,
         check=AsyncConnectionPool.check_connection if settings.hosted else None,
         kwargs={

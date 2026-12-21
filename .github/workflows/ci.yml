@@ -82,13 +82,16 @@ jobs:
           }
           wait_healthy db
           docker run -d --name thinkaway --network thinkaway-ci \
+            --memory=512m --memory-swap=512m --cpus=0.1 -e LOW_MEMORY_MODE=true \
             -e DATABASE_URL=postgresql://postgres@db:5432/thinkaway_test \
             -e PORT=8090 -e COOKIE_SECURE=false -e THINKAWAY_DB \
             -e PYTHON_DOTENV_DISABLED -e LLM_PROVIDER -e USE_MOCK_DATA \
             -e MCP_TRANSPORT -e LANGSMITH_TRACING thinkaway:ci
           wait_healthy thinkaway
       - name: Check health, bundled React assets, authentication and planning
-        run: docker exec -i thinkaway python - < scripts/container_smoke.py
+        run: |
+          docker exec -i thinkaway python - < scripts/container_smoke.py
+          docker exec thinkaway cat /sys/fs/cgroup/memory.peak
       - name: Remove disposable services
         if: always()
         run: |

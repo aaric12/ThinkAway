@@ -438,3 +438,22 @@ async def test_missing_usage_and_quota_restart(isolated):
             pool, "SELECT charged_tokens,reported_tokens FROM ta_workflow_usage"
         ) == dict(charged_tokens=100, reported_tokens=0)
         assert (await one(pool, "SELECT count(*) n FROM ta_provider_days"))["n"] == 1
+
+
+@pytest.mark.asyncio
+async def test_small_hosted_pools_reconnect_locally(isolated, monkeypatch):
+    # Exercise the hosted pool configuration only against our local test schema.
+    cfg = isolated.model_copy(update={"hosted": True, "LOW_MEMORY_MODE": True})
+    monkeypatch.setattr(db, "settings", cfg)
+    async with AsyncExitStack() as stack:
+        accounts = await db.open_database(stack)
+        checkpoints = await db.checkpoint_pool(stack)
+        for pool, cap in ((accounts, 3), (checkpoints, 2)):
+            assert pool.min_size == 1 and pool.max_size == cap
+            async with pool.connection() as conn:
+                assert conn.autocommit == (pool is checkpoints)
+                await conn.close()
+            async with pool.connection() as replacement:
+                assert replacement is not conn
+                result = await replacement.execute("SELECT 1 AS ok")
+                assert (await result.fetchone())["ok"] == 1

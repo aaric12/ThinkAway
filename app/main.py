@@ -46,7 +46,9 @@ async def lifespan(app):
                 )
                 await saver.setup()
                 app.state.pool = await open_database(stack)
-                app.state.hash_slots = asyncio.Semaphore(3)
+                app.state.hash_slots = asyncio.Semaphore(
+                    2 if settings.LOW_MEMORY_MODE else 3
+                )
                 app.state.dummy_hash = await asyncio.to_thread(
                     accounts.hasher.hash, secrets.token_urlsafe()
                 )
@@ -56,7 +58,11 @@ async def lifespan(app):
         app.state.saver = saver
         app.state.locks = [asyncio.Lock() for _ in range(128)]
         try:
-            async with asyncio.timeout(settings.TOOL_TIMEOUT_SECONDS):
+            # A CPU-limited instance may need longer to import the stdio server.
+            startup_timeout = settings.TOOL_TIMEOUT_SECONDS
+            if settings.LOW_MEMORY_MODE:
+                startup_timeout = max(60, startup_timeout)
+            async with asyncio.timeout(startup_timeout):
                 client = build_client()
                 if settings.MCP_TRANSPORT == "stdio" and not settings.USE_MOCK_DATA:
                     await attach(stack, client, app.state.pool, settings)

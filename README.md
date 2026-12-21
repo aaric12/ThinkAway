@@ -152,10 +152,10 @@ git diff --check
 
 ### GitHub Actions
 
-The intended GitHub repository name is **ThinkAway**. [Verify ThinkAway](.github/workflows/ci.yml) runs two independent jobs on pushes, pull requests and manual dispatch. Neither job requires repository secrets.
+The published repository is [ThinkAway](https://github.com/aaric12/ThinkAway). [Verify ThinkAway](.github/workflows/ci.yml) runs two independent jobs on pushes, pull requests and manual dispatch. Neither job requires repository secrets.
 
 - **verify** checks the Git index, Python dependencies, npm lockfiles, linting, build, automated suites and Chrome workflow against a runner-local PostgreSQL 16 service.
-- **docker** builds the multi-stage image and starts it on port 8090 with disposable PostgreSQL 16 on an internal Docker network. No ports are published. It waits for Docker health checks, then [tests the running service](scripts/container_smoke.py) over loopback, including compiled assets, login, draft restoration and approval. HTTP-only test cookies are confined to this smoke test.
+- **docker** builds the multi-stage image and starts it on port 8090 with a 512 MiB memory limit, no additional swap, 0.1 CPU and disposable PostgreSQL 16 on an internal Docker network. No ports are published. It waits for Docker health checks, then [tests the running service](scripts/container_smoke.py) over loopback, including compiled assets, login, draft restoration and approval. HTTP-only test cookies are confined to this smoke test.
 
 Both jobs use simulated travel data and keyless planning with tracing disabled. Require both jobs to pass for the exact commit before releasing it. The workflow does not publish an image or deploy the application.
 
@@ -180,11 +180,32 @@ docker run --rm -p 127.0.0.1:8000:8000 --env-file .env.neon \
 curl -fsS http://127.0.0.1:8000/health
 ~~~
 
-### Render
+### Render Free demonstration
 
-1. Review [render.yaml](render.yaml), plan costs and ingress restrictions before connecting a published repository as a Blueprint. It defines one Singapore Starter web service with automatic deployment disabled. It creates no database.
-2. Supply both Neon secrets privately in Render. Keep `COOKIE_SECURE=true`, one instance, one worker, stdio, demo reasoning, mock data and tracing off for the initial smoke check. Never put secrets in `VITE_*` variables.
-3. Restrict access at the gateway and block direct bypass before inviting reviewers. The blueprint does not install a gateway. Confirm HTTPS, the injected `PORT` and `/health`. Health checks the graph, MCP and both database paths. Verify a synthetic draft survives a restart before enabling any paid provider.
+[render.yaml](render.yaml) requests one Singapore **Free** Docker web service. FastAPI serves React and runs one Uvicorn worker with one private stdio MCP subprocess. There is no separate static host, worker, database, persistent disk or Redis service. Service auto-deploys are off. The Docker command reads Render's injected `PORT`.
+
+**Zero-cost gate.** Use a free Hobby workspace with no payment method, no add-ons and enough remaining free usage. [Render's Free limits](https://render.com/docs/free) include shared instance hours, bandwidth and build minutes. Excess bandwidth or builds can incur charges with a payment method. Accept suspension or disabled builds instead. Check the existing Neon project's plan, usage and overage settings independently. Stop if a payment method, upgrade or any charge is required. A free web service cannot guarantee a zero total bill on a separately billed workspace or database.
+
+**Access gate.** The landing page is public. Registration is currently open. Mock mode changes data sources and does not restrict signups. Before opening the site to reviewers, the proposed server-side policy is to require a single-use, expiring invitation for `POST /api/register`, with only a digest stored and atomic redemption during registration. Keep the landing page and existing login accessible. This requires separate approval and is not implemented.
+
+#### Dashboard steps after approval
+
+1. Review the gates above and back up the existing Neon database. Startup applies additive migrations. Do not create another database.
+2. In the [Render Dashboard](https://dashboard.render.com/), choose **New → Blueprint** and connect **aaric12/ThinkAway**. Select branch **main**, name **thinkaway** and root path **render.yaml**. Follow the [Blueprint setup guide](https://render.com/docs/infrastructure-as-code).
+3. Enter the two **values only** from private `.env.neon` in the corresponding Render secret fields. Never paste the file, surrounding quotes or the variable names into the value fields. Use the same Neon endpoint, role and database. Copy nothing from `.env` for this demo.
+4. Check the proposed resources and settings below. Require exactly one Free web service in Singapore at $0, one instance, no extras and no provider keys. If Free is unavailable, stop. Turn off Blueprint **Auto Sync** separately from the service's auto-deploy setting. Confirm the setting in the Blueprint dashboard before any future pushes.
+5. Only when authorized, choose **Deploy Blueprint**. Verify HTTPS and `GET /health` returning `{"status":"ok"}`. Test a synthetic account, draft restoration after restart, approval and PDF export. Keep live services disabled.
+
+| Render variable | Source |
+|---|---|
+| `NEON_DIRECT_URL`, `NEON_POOLED_URL` | Private values from `.env.neon`, supplied at setup |
+| `THINKAWAY_DB=neon`, `COOKIE_SECURE=true`, `LOW_MEMORY_MODE=true` | Blueprint |
+| `LLM_PROVIDER=demo`, `USE_MOCK_DATA=true`, `MCP_TRANSPORT=stdio`, `LANGSMITH_TRACING=false` | Blueprint |
+| `PORT` | Provided by Render |
+
+Do not set `DATABASE_URL`, `GROQ_API_KEY`, `OPENAI_API_KEY`, `SERPAPI_KEY` or `LANGSMITH_API_KEY` for this profile. Never use `VITE_*` for secrets.
+
+Free services sleep after 15 idle minutes. Allow roughly a minute or longer for the first load. No keep-alive process is needed. The small-instance profile caps application and checkpoint pools at three and two connections respectively, limits concurrent Argon2id operations to two and allows at least 60 seconds for MCP startup. Hosted pools check connections on checkout and replace broken connections. During a cold database wake-up, health can temporarily return 503. Wait for recovery and check My Trips before resubmitting a request. The local filesystem is ephemeral. PostgreSQL holds saved trips and checkpoints.
 
 ## Security and limitations
 

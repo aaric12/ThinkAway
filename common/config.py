@@ -108,6 +108,7 @@ class Settings(BaseModel):
     MCP_TRANSPORT: Literal["stdio", "streamable-http"] = Field("stdio", repr=False)
     MCP_SERVER_URL: str = Field("http://localhost:8001/mcp", repr=False)
     hosted: bool = False
+    LOW_MEMORY_MODE: bool = False
     DATABASE_URL: str = Field("postgresql://localhost:5432/tripmate", repr=False)
     LANGSMITH_TRACING: bool = Field(False, repr=False)
     LANGSMITH_API_KEY: str = Field("", repr=False)

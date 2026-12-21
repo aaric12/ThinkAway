@@ -3,11 +3,13 @@ services:
     name: thinkaway
     runtime: docker
     region: singapore
-    plan: starter
+    plan: free
     numInstances: 1
     healthCheckPath: /health
-    autoDeploy: false
+    autoDeployTrigger: "off"
     envVars:
+      - key: LOW_MEMORY_MODE
+        value: "true"
       - key: COOKIE_SECURE
         value: "true"
       - key: THINKAWAY_DB
