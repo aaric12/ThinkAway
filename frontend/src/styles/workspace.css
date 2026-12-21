@@ -1,0 +1,383 @@
+.workspace {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: 238px minmax(0, 1fr);
+}
+aside {
+  padding: 28px 18px 22px;
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+aside .brand {
+  margin-left: 8px;
+}
+.rail {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  margin-top: 38px;
+  gap: 26px;
+}
+aside nav {
+  display: grid;
+  gap: 6px;
+}
+aside nav a,
+.account button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  font-size: 14px;
+  color: var(--powder);
+  border-radius: 9px;
+  font-weight: 550;
+}
+aside nav a.active,
+aside nav a:hover,
+.account button:hover {
+  background: var(--ocean);
+  color: white;
+}
+aside nav a.active {
+  box-shadow: inset 3px 0 var(--light);
+}
+aside nav a.active svg {
+  color: var(--light);
+}
+.account {
+  margin-top: auto;
+  border-top: 1px solid #365478;
+  padding-top: 20px;
+}
+.avatar {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  background: var(--powder);
+  color: var(--ocean);
+  border-radius: 50%;
+  font-weight: 700;
+}
+.account .row {
+  flex-wrap: nowrap;
+}
+.account .row div {
+  min-width: 0;
+}
+.account strong,
+.account small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.account small {
+  font-size: 12px;
+  color: #bad0eb;
+}
+.account button {
+  background: none;
+  border: none;
+  width: 100%;
+  justify-content: start;
+  margin-top: 12px;
+}
+.workspace-body {
+  width: min(100%, 1440px);
+  padding: 28px clamp(22px, 3.6vw, 56px);
+  margin: 0 auto;
+  overflow-wrap: anywhere;
+}
+.mode {
+  color: var(--ink);
+  font-size: 13px;
+}
+.mode b {
+  display: inline-block;
+  letter-spacing: 1px;
+  font-size: 11px;
+  margin-right: 6px;
+  color: var(--ocean);
+  padding: 4px 8px;
+  background: var(--powder);
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+.dashboard-prompt {
+  background: var(--ocean);
+  padding: 24px;
+  border-radius: var(--radius);
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.stats .panel {
+  background: var(--powder);
+}
+.stats h2 {
+  font-size: 26px;
+}
+.trip {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.trip .glyph {
+  background: var(--powder);
+}
+.trash {
+  color: var(--red);
+  padding: 9px;
+}
+select {
+  background: var(--ice);
+  color: inherit;
+  font: inherit;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  padding: 8px;
+}
+.empty .btn {
+  margin-top: 14px;
+}
+.toggle {
+  display: none;
+}
+@media (max-width: 1150px) {
+  .workspace {
+    grid-template-columns: 205px minmax(0, 1fr);
+  }
+  .workspace-body {
+    padding: 24px;
+  }
+  aside {
+    padding: 20px 12px;
+  }
+  .split {
+    gap: 16px;
+    grid-template-columns: minmax(286px, 0.9fr) minmax(0, 1.2fr);
+  }
+  .panel,
+  .compose,
+  .feature {
+    padding: 16px;
+  }
+  .stats {
+    gap: 10px;
+  }
+  .stats .panel {
+    gap: 8px;
+  }
+}
+@media (max-width: 960px) {
+  .workspace {
+    display: block;
+  }
+  aside {
+    position: relative;
+    height: auto;
+    padding: 14px 4%;
+  }
+  .toggle {
+    display: flex;
+    background: var(--ocean);
+    border: 0;
+    color: white;
+  }
+  .toggle:hover {
+    background: #345681;
+  }
+  .rail {
+    display: none;
+    margin-top: 18px;
+    gap: 12px;
+  }
+  .rail.open {
+    display: flex;
+  }
+  aside nav {
+    grid-template-columns: 1fr 1fr;
+  }
+  .account {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 12px;
+  }
+  .account .row {
+    min-width: 0;
+  }
+  .account button {
+    width: auto;
+    white-space: nowrap;
+    margin: 0;
+  }
+  .features {
+    grid-template-columns: 1fr 1fr;
+  }
+  header .row {
+    gap: 14px;
+  }
+}
+@media (max-width: 740px) {
+  .split {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .features {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  header nav {
+    padding: 14px 0;
+  }
+  header .row {
+    width: 100%;
+    justify-content: space-between;
+    font-size: 13px;
+  }
+  .home {
+    padding-top: 18px;
+    gap: 22px;
+  }
+  .hero {
+    padding: 24px 14px;
+  }
+  .hero p {
+    font-size: 15px;
+  }
+  .hero .examples small {
+    width: 100%;
+  }
+  .workspace-body {
+    padding: 18px 4%;
+  }
+  .stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .stats .glyph {
+    display: none;
+  }
+  .stats .panel {
+    padding: 11px;
+    border-radius: 12px;
+  }
+  .stats small {
+    font-size: 12px;
+    display: block;
+    min-height: 38px;
+  }
+  .dashboard-prompt {
+    padding: 14px;
+  }
+  .row {
+    gap: 9px;
+  }
+  .trip .row {
+    flex-wrap: wrap;
+  }
+  .examples button {
+    padding: 7px 10px;
+  }
+}
+@media (max-width: 510px) {
+  header .btn {
+    display: none;
+  }
+  header .row {
+    gap: 8px;
+  }
+  .panel,
+  .compose {
+    padding: 14px;
+  }
+  .stack {
+    gap: 16px;
+  }
+  .account button {
+    padding: 9px;
+  }
+  aside nav {
+    grid-template-columns: 1fr;
+  }
+  .compose textarea {
+    min-height: 105px;
+  }
+  button,
+  .btn {
+    padding: 10px 12px;
+  }
+  h2 {
+    font-size: 19px;
+  }
+}
+@media print {
+  aside,
+  .mode,
+  .workspace-body > .stack > .between,
+  .split > .stack:first-child,
+  .results > *:not(.print-holder) {
+    display: none;
+  }
+  .print-holder,
+  .workspace,
+  .workspace-body,
+  .split,
+  .results {
+    display: block;
+    width: 100%;
+    padding: 0;
+  }
+}
+@media (max-width: 510px) {
+  .hero h1 span {
+    display: block;
+  }
+  .hero .examples small {
+    text-align: center;
+  }
+}
+
+.avatar {
+  flex-shrink: 0;
+}
+.chart {
+  overflow: clip;
+}
+#review,
+#days {
+  scroll-margin-top: 22px;
+}
+@media (max-width: 510px) {
+  header .btn {
+    display: inline-flex;
+    font-size: 12px;
+    padding: 7px 8px;
+  }
+  header .btn svg {
+    display: none;
+  }
+  header .row {
+    font-size: 12px;
+  }
+  .hero .examples small {
+    display: none;
+  }
+}
+@media (max-width: 379px) {
+  header .row {
+    font-size: 11px;
+    gap: 5px;
+  }
+  header .btn {
+    font-size: 11px;
+  }
+}

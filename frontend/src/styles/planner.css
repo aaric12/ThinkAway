@@ -1,0 +1,152 @@
+.split {
+  display: grid;
+  grid-template-columns: minmax(310px, 0.85fr) minmax(0, 1.45fr);
+  align-items: start;
+  gap: 22px;
+}
+.overview {
+  background: var(--ocean);
+  border: none;
+  gap: 14px;
+}
+.overview h1 {
+  font-size: 28px;
+}
+.badge,
+.chip {
+  display: inline-flex;
+  border-radius: 30px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 650;
+  background: var(--powder);
+  color: var(--ocean);
+}
+.chip {
+  background: #345681;
+  color: white;
+}
+.bubble {
+  align-self: flex-end;
+  background: var(--powder);
+  padding: 12px 16px;
+  border-radius: 16px 16px 3px 16px;
+}
+.good {
+  color: var(--green);
+}
+.warning {
+  color: var(--amber);
+  background: #fff2d9;
+  border-radius: 10px;
+  padding: 10px;
+}
+.empty {
+  text-align: center;
+  background: var(--powder);
+  padding: 50px 22px;
+  color: var(--ink);
+}
+.empty > svg {
+  width: 42px;
+  height: 42px;
+  color: #3967a4;
+}
+.empty h2 {
+  color: var(--navy);
+  margin: 12px 0;
+}
+.empty p {
+  max-width: 430px;
+  margin: auto;
+}
+.results .panel {
+  gap: 14px;
+}
+.option {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  font-size: 14px;
+}
+.option .good {
+  font-size: 13px;
+  gap: 4px;
+}
+.forecast {
+  display: flex;
+  gap: 8px;
+  overflow: auto;
+  padding-bottom: 8px;
+}
+.forecast > div {
+  background: var(--powder);
+  border-radius: 10px;
+  min-width: 136px;
+  padding: 12px;
+  font-size: 13px;
+}
+dl,
+dd {
+  margin: 0;
+}
+dl > div {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  text-transform: capitalize;
+}
+progress {
+  width: 100%;
+  accent-color: var(--sky);
+}
+.chart {
+  min-width: 0;
+}
+.markdown h1,
+.markdown h2 {
+  font-size: 18px;
+  margin: 18px 0 8px;
+}
+.markdown p {
+  margin: 8px 0;
+}
+.markdown ul {
+  padding-left: 21px;
+}
+.markdown li {
+  margin: 6px 0;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+td,
+th {
+  padding: 6px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.print-holder {
+  display: none;
+}
+.print-plan {
+  background: white;
+  color: var(--navy);
+  font-size: 14px;
+  padding: 8px;
+}
+.wordmark {
+  font-size: 24px;
+  letter-spacing: -1px;
+}
+.print-plan > p {
+  margin-bottom: 12px;
+}
+.day,
+tr,
+li {
+  break-inside: avoid;
+}

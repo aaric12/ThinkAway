@@ -1,0 +1,35 @@
+{
+  "name": "thinkaway",
+  "private": true,
+  "engines": {
+    "node": "^22.12.0 || >=24"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite",
+    "test": "node --test tests/*.test.js",
+    "lint": "eslint src tests"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5.3.2",
+    "dompurify": "3.5.2",
+    "html2pdf.js": "0.14.0",
+    "lucide-react": "1.94.0",
+    "marked": "18.4.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router-dom": "7.18.8",
+    "recharts": "3.11.3"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@vitejs/plugin-react": "6.3.1",
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.0",
+    "playwright-core": "1.66.1",
+    "prettier": "3.10.3",
+    "vite": "8.4.4"
+  }
+}

@@ -26,6 +26,7 @@ class Settings(BaseModel):
     LANGSMITH_TRACING: bool = Field(False, repr=False)
     LANGSMITH_API_KEY: str = Field("", repr=False)
     LANGSMITH_PROJECT: str = Field("thinkaway", repr=False)
+    COOKIE_SECURE: bool = Field(bool(os.getenv("RENDER")), repr=False)
     PORT: int = Field(8000, repr=False)
     DEFAULT_CURRENCY: Literal["INR"] = Field("INR", repr=False)
     MAX_REVISIONS: int = Field(3, ge=0, repr=False)

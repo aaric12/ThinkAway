@@ -10,4 +10,5 @@ os.environ.update(
     LANGSMITH_API_KEY="",
     MCP_TRANSPORT="stdio",
     MAX_REVISIONS="3",
+    COOKIE_SECURE="false",
 )

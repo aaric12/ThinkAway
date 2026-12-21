@@ -4,7 +4,7 @@ Think smart. Get away.
 
 - Goal: Preserve three milestones in Git and the deployable, safe, resumable travel-planning web app specified in the PDF.
 - Non-goals:
-  - Real bookings/payments; user accounts/login.
+  - Real bookings/payments and social sign-in.
   - Multi-currency conversion; mobile app.
   - Streaming token UI and server-side PDF export (optional).
 - Milestone 1 — Scaffold, configuration, schemas, providers (PDF §§3–8, 20):
@@ -94,4 +94,23 @@ Think smart. Get away.
 - [x] python -m pytest -q passed 38 tests. Chrome browser flow passed with two Uvicorn starts, health, 360px wordmark colors, tagline, title, restore, approval and A4 download. Verified OpenAPI, Swagger and ReDoc in TestClient. Rendered the 276850-byte PDF and verified the visible wordmark, tagline, metadata and ThinkAway filename. Pyflakes, node --check, git diff --check, CI YAML parsing and Render schema validation passed.
 - [x] Legacy search reviewed. Retain tripmate and tripmate_test databases, tripmate-db on Render, tripmate MCP alias, existing Conda environment, existing .env overrides and original TripMate_AI_Build_Specification.pdf. No checkpoint or tool contract changes. No remote configured, push or deployment.
 
-- Next action: Run the Docker smoke test on a Docker host, then verify hosted integrations with authorized test credentials. Publishing and deployment require separate authorization.
+
+## Authorized consumer workspace migration
+- [x] 1. Audit and migration plan. PDF rechecked, reviewed repository, API and database. Baseline python -m pytest -q passed 38. Checkpoint 4b8392b. AGENTS.md now authorizes React, accounts and user-owned trips. Preserve unowned legacy data privately.
+- [x] 2. React setup and reusable design system
+- [x] 3. Landing page and public navigation
+- [x] 4. Planner migration and results visualization
+- [x] 5. Authentication and session security
+- [x] 6. Dashboard and trip persistence
+- [x] 7. Responsive design and accessibility
+- [x] 8. Production build and deployment configuration
+- [x] 9. Independent integration and security audit
+- 2 · frontend package lock, Vite, base.css, shared components, API service and utilities. npm run lint clean, npm test 3 passed. Use Node 22.12+ or 24.
+- 3 · Home.jsx, main.jsx and public.css built and linted after adjusting Inter import. Browser navigation to be tested with accounts.
+- 4 · Planner.jsx, Results.jsx and planner.css compiled. Server verdict chart, versioned reviews and lazy PDF export. Three utility tests and ESLint passed. Integration checks deferred until authenticated API.
+- 5 · app/accounts.py, db.py, migration 001, Account.jsx, config and tests. Argon2id, 7-day HttpOnly opaque sessions, non-simple custom header and PostgreSQL throttling. pytest 40 passed. React build and lint passed.
+- 6 · Migration 002 and trips.py implement summary rows tied to original thread UUIDs with owner checks. Main response extended with structured fields. Trips.jsx and Workspace.jsx use actual rows. 41 pytest passed including cross-user denial and delete, frontend build and lint passed.
+- 7 · Chrome at 1440, 1180, 820 and 360. Fixed stale redirect after registration, avatar, chart resizing and mobile jump links. Reviewed real downloaded A4 PDF and approval after restart. React browser suite passed, pytest 41, frontend 3 and ESLint passed before retiring legacy UI.
+- 8 · Node 24 clean install and Vite production build passed. Chrome via port 5173 proxy registered a user, checked dashboard and produced hotel results. FastAPI routes, Dockerfile, Render secure cookies, CI and ignore files updated. Render schema and workflow YAML parsed. Docker unavailable.
+- 9 · Reviewed app/accounts.py, main.py, trips.py, migrations, tests, frontend proxy and deployment. Corrected origin handling, verified HTTPS cookie flags and updated README and scripts/local-db.sh. python -m pytest -q passed 42 with PostgreSQL, npm test passed 3, node frontend/tests/browser.cjs passed including restart, revision, PDF and deletion. Black, Pyflakes, compileall, pip check, ESLint and git diff --cached --check clean. npm audit and pip-audit reported zero known vulnerabilities. Vite production build passed with large lazy planner and export chunks. Single worker required. Deletion retains inaccessible checkpoints.
+- Next action: Verify Docker build and startup on a Docker host. CI, Render and live providers remain unverified. Obtain authorization before publishing or deploying. Review checkpoint retention and abuse controls before public release.

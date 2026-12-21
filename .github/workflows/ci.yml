@@ -29,17 +29,22 @@ jobs:
           cache: pip
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - run: python -m pip install -r requirements.txt pyflakes==3.2.0
       - run: python -m pip check
       - run: pyflakes app common mcp_server tests
-      - run: node --check app/static/js/app.js
+      - run: npm --prefix frontend ci --ignore-scripts
+      - run: npm --prefix frontend run lint
+      - run: npm --prefix frontend test
+      - run: npm --prefix frontend run build
       - run: python -m pytest -q
-      - run: npm install --no-save --no-package-lock playwright-core@1.62.1
-      - run: node tests/browser.cjs
+      - run: node frontend/tests/browser.cjs
       - run: docker build -t thinkaway .
       - name: Smoke test container on a custom port
         run: |
           docker run -d --name thinkaway --network host -e DATABASE_URL -e PORT=8090 thinkaway
           curl --retry 15 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:8090/health
+          curl -fsS http://127.0.0.1:8090/dashboard | grep -q ThinkAway
           docker stop thinkaway

@@ -1,0 +1,139 @@
+.wrap {
+  width: min(1160px, 92%);
+  margin: auto;
+}
+header nav {
+  min-height: 76px;
+  font-size: 14px;
+  font-weight: 550;
+}
+header .row {
+  gap: 28px;
+}
+header .row a:not(.btn):hover,
+footer a:hover {
+  color: var(--light);
+}
+.home {
+  padding: 28px 0;
+  gap: 30px;
+}
+.hero {
+  background: var(--ocean);
+  border-radius: 24px;
+  padding: 36px 6%;
+  text-align: center;
+}
+.hero h1 {
+  font-size: clamp(32px, 4vw, 48px);
+  letter-spacing: -0.05em;
+}
+.hero h1 span {
+  color: var(--light);
+}
+.hero p {
+  font-size: 17px;
+  color: var(--powder);
+  margin: 8px 0 24px;
+}
+.hero .prompt {
+  max-width: 790px;
+  margin: auto;
+  text-align: left;
+}
+.hero .examples {
+  justify-content: center;
+}
+.features {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+.feature {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  background: var(--powder);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  padding: 20px;
+}
+.feature p {
+  font-size: 14px;
+  color: var(--ink);
+  margin-top: 6px;
+}
+.glyph {
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--ice);
+  color: #275eaa;
+  width: 40px;
+  height: 40px;
+  flex: none;
+}
+.glyph svg,
+.feature > svg {
+  width: 22px;
+  height: 22px;
+}
+#how {
+  background: var(--navy);
+  color: white;
+  padding: 26px;
+  border-radius: 18px;
+}
+#how .feature {
+  background: none;
+  border: none;
+  padding: 4px 0;
+}
+#how svg {
+  color: var(--light);
+}
+#how p {
+  color: var(--powder);
+}
+footer {
+  font-size: 14px;
+  font-weight: 600;
+}
+.auth {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 32px 5%;
+  background: var(--powder);
+}
+.auth > .stack {
+  width: min(440px, 90vw);
+}
+.auth h1,
+.settings h1 {
+  font-size: 26px;
+}
+.auth .panel,
+.settings .panel {
+  padding: clamp(20px, 4vw, 36px);
+}
+.settings {
+  max-width: 600px;
+}
+label {
+  font-weight: 600;
+  font-size: 14px;
+}
+label input,
+label textarea {
+  margin-top: 6px;
+}
+label small {
+  font-weight: 400;
+}
+.text-link {
+  color: #1d569e;
+  text-decoration: underline;
+  font-weight: 650;
+}

@@ -1,19 +1,19 @@
 - Objective: Build ThinkAway, the Multi-Agent AI Travel Planning Platform with MCP, resumable human approval, PDF export, and Docker/Render deployment.
-- Brand: ThinkAway (thinkaway). Tagline “Think smart. Get away.” Use forest #153E35 for Think, terracotta #D98548 for Away, warm ivory #F5F3EB and white #FFFFFF. Preserve historical PDF, database names, MCP alias, tool contracts and checkpoint identifiers.
+- Brand: ThinkAway (thinkaway). Tagline “Think smart. Get away.” Use navy #172B4D, ocean #203D66, sky #4B91E8, light sky #78B8FF, powder #DCE9FA and ice #EAF1FA. Think is navy/white, Away sky/light sky. Inter and Lucide. No decorative art or fabricated progress. Preserve historical PDF, database names, MCP alias, tool contracts and checkpoint identifiers.
 - Scope guardrail: Follow PLANS.md in order and continue automatically. Keep one web app. Reference CLIs live in the initial Git checkpoint only.
 - Stack & key paths:
   - Use Python 3.11 (Conda thinkaway, existing tripmate environments supported), LangGraph, LangChain, Pydantic, FastMCP, langchain-mcp-adapters, httpx, tenacity.
-  - Use FastAPI/uvicorn, Jinja2, PostgreSQL/AsyncPostgresSaver, psycopg, LangSmith, Docker/Render.
-  - Use HTML/CSS/vanilla JS, marked.js, DOMPurify, html2pdf.js; no frontend build step.
+  - Use FastAPI/uvicorn, PostgreSQL/AsyncPostgresSaver, psycopg, LangSmith, Docker/Render.
+  - Use frontend/ with React JS, Vite, React Router, plain CSS, Recharts, marked, DOMPurify and html2pdf.js. Serve dist via FastAPI.
   - Keep config, LLM factory, schemas and providers in common/; keep prompts in app/prompts.py.
   - Use app.main:app, app/mcp_client.py and mcp_server/server.py.
-  - Preserve app/main.py, app/state.py, app/graph.py, app/nodes/, app/templates/index.html, app/static/, tests/.
+  - Preserve app/main.py, app/state.py, app/graph.py, app/nodes/, frontend/src/, tests/.
   - Protect .env, secrets, __pycache__/, .venv/, generated *.pdf and build outputs; never commit credentials or generated outputs; maintain .env.example.
 - Verification commands:
   - Setup: `conda create -n thinkaway python=3.11 -y`; `conda activate thinkaway`; `pip install -r requirements.txt`.
   - Environment: `cp .env.example .env` only if .env does not exist; fill secrets externally.
   - Provider tests: `pytest tests/test_providers.py`.
-  - Run python -m pytest -q, pyflakes app common mcp_server tests and node --check app/static/js/app.js. See README for Docker.
+  - Run python -m pytest -q, pyflakes app common mcp_server tests and npm --prefix frontend run build, npm --prefix frontend run lint and npm --prefix frontend test. See README for Docker.
   - Verify migrated milestones with tests/test_graph_flow.py and tests/test_mcp.py.
   - App: `uvicorn app.main:app`; verify GET /health.
   - Run applicable checks after every edit; cross-check results against PDF contracts and milestone acceptance; never mark done or finish with failing checks.
@@ -26,9 +26,12 @@
   - Use shared providers; discover MCP tools by name; never write stdout in stdio MCP server; log to stderr.
   - Preserve Pydantic contracts; validate tool results; compute prices, totals and dependency repair in Python; never invent bookings, flights or prices.
   - Use guardrails before agents/tools; sanitize rendered Markdown with DOMPurify; enforce UUID/thread validation, timeouts, retries, revision limit and durable checkpoints.
-  - Exclude real bookings/payments, accounts/login, currency conversion and mobile app; streaming UI and server PDF export are optional.
+  - Exclude real bookings/payments, currency conversion and mobile app; streaming UI and server PDF export are optional.
 - State loop:
   - Read PLANS.md before coding or resuming after a model switch; review relevant PDF sections and existing files.
   - Complete one task at a time; inspect the diff, rerun checks, and independently compare output to acceptance criteria.
   - Immediately check off verified tasks, log key decisions/deviations and test results, and advance Next Action; leave blocked tasks unchecked.
   - Stop before unresolved critical decisions; ask for input; keep each milestone runnable; record deviations in README Design notes.
+
+## Approved workspace extension
+The user authorizes the React migration, eight pages, accounts, dashboard, settings and owned trip lifecycle over the original PDF. Use additive versioned SQL migrations. Never reset checkpoints or assign anonymous threads to accounts. Require ownership on all trip operations. Use Argon2id, opaque expiring HttpOnly sessions, CSRF checks and login throttling. Keep one worker, same-origin browser API, keyless mocks, agent routing, approval, revision policy and A4 export. Verify desktop through mobile with Chrome. Do not publish or deploy.

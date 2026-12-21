@@ -1,5 +1,6 @@
 from uuid import uuid4
 
+from accounts_helper import register
 from fastapi.testclient import TestClient
 from test_graph_flow import GOA
 
@@ -8,6 +9,7 @@ from app.main import app
 
 def test_api():
     with TestClient(app) as client:
+        register(client)
         assert client.get("/health").json() == {"status": "ok"}
         info = client.get("/openapi.json").json()["info"]
         assert info["title"] == "ThinkAway"

@@ -2,6 +2,7 @@ from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
+from accounts_helper import register
 from fastapi.testclient import TestClient
 from langchain_core.exceptions import OutputParserException
 from langchain_core.tracers.langchain import LangChainTracer
@@ -48,6 +49,7 @@ async def test_retry(monkeypatch):
 
 def test_versions():
     with TestClient(main.app) as client:
+        register(client)
         d = client.post("/api/plan", json={"query": GOA})
         tid = d.json()["thread_id"]
         assert d.json()["budget"] and "Day 4" in d.json()["draft"]
@@ -81,6 +83,7 @@ def test_versions():
 def test_missing_mcp(monkeypatch):
     monkeypatch.setattr(main, "build_client", MagicMock(side_effect=ConnectionError))
     with TestClient(main.app) as client:
+        register(client)
         assert client.get("/health").status_code == 503
         assert client.post("/api/plan", json={"query": GOA}).json()["status"] == "error"
 
@@ -144,6 +147,7 @@ def test_resume_after_model_failure(monkeypatch):
     from app.nodes import agents
 
     with TestClient(main.app) as client:
+        register(client)
         draft = client.post("/api/plan", json={"query": GOA}).json()
         body = {"thread_id": draft["thread_id"], "action": "approve"}
         with monkeypatch.context() as patch:
@@ -163,6 +167,7 @@ def test_concurrent_revision():
     from concurrent.futures import ThreadPoolExecutor
 
     with TestClient(main.app) as client:
+        register(client)
         draft = client.post("/api/plan", json={"query": GOA})
 
         def revise(_):

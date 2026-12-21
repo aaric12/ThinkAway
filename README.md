@@ -8,44 +8,59 @@ Plan a trip in plain English, review a draft and download the approved plan as a
 
 **Try it** with “Plan a 4 day trip to Goa from Delhi in March, budget 40000, 2 people, beaches and food”. Ask for “more beaches, fewer temples on day 1”, reload the tab, then approve the draft. For a single service try “Cheap hotels in Pune for 2 nights”.
 
+## The workspace
+
+| Page | What you can do |
+|---|---|
+| / | Start a trip. The current tab retains your prompt during sign-in. |
+| /register and /login | Create a private workspace or return to one. Passwords must contain 12–128 characters. |
+| /dashboard | See saved, upcoming and pending counts, recent plans and quick starts. Upcoming counts completed trips starting today or later by server date. |
+| /planner | Ask a question or plan a trip. See selected agents, data sources, estimates and draft revisions. |
+| /trips and /trips/:id | Filter, reopen, approve, export or delete a saved plan. |
+| /settings | Update your display name and check your account email. |
+
 ## Local setup
 
-Use Python 3.11, Conda and a running PostgreSQL database with permission to create checkpoint tables. In the repository root, using a VS Code terminal with zsh or bash, run
+Use Python 3.11, PostgreSQL, Node 24 and npm. From the repository root in a VS Code terminal run the following once. Existing users can activate the existing tripmate environment instead.
 
 ```sh
-conda env create -f environment.yml   # first installation only
+conda env create -f environment.yml
 conda activate thinkaway
 python -m pip install -r requirements.txt
 test -f .env || cp .env.example .env
-createdb tripmate   # only for a new local database with PostgreSQL CLI installed
+npm --prefix frontend ci --ignore-scripts
 ```
 
-Set DATABASE_URL in the local .env to your own PostgreSQL URL. The example assumes the current local user has access. Keep .env private. Start with simulated data and no paid calls.
+### Terminal 1 — database and API
+
+For a running database, set DATABASE_URL in .env and skip the source command. The optional local helper requires PostgreSQL CLI tools on PATH. It creates a cluster under ignored .work/pgdata with peer authentication, no TCP listener and two databases. It exports URLs for the current shell without modifying .env. Use the same PostgreSQL major version each time and retain the data directory to preserve saved plans.
 
 ```sh
 conda activate thinkaway
-USE_MOCK_DATA=true OPENAI_API_KEY='' LANGSMITH_TRACING=false uvicorn app.main:app
+source scripts/local-db.sh
+export USE_MOCK_DATA=true OPENAI_API_KEY='' LANGSMITH_TRACING=false
+export LLM_PROVIDER=openai MCP_TRANSPORT=stdio COOKIE_SECURE=false
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open [the planner](http://127.0.0.1:8000) and check `curl -fsS http://127.0.0.1:8000/health` in another terminal. The app creates checkpoint tables and starts MCP automatically. With .env configured, `uvicorn app.main:app` is sufficient. The browser needs access to cdnjs for the pinned, integrity-checked Markdown, sanitization and export libraries. There is no frontend build.
+FastAPI runs additive migrations, sets up the checkpointer and launches MCP. Wait for startup. To stop, press Ctrl+C and, if using the helper, run `pg_ctl -D "$PGDATA" stop -m fast`.
 
-### Optional project-local database on macOS
-
-For an isolated development database, put PostgreSQL 18 tools on PATH and run this from the repository root instead of the default createdb command. This uses a private Unix socket, peer authentication and no TCP listener. The database lives under ignored .work/pgdata. Keep that directory to preserve drafts. The shell overrides DATABASE_URL without editing .env.
+### Terminal 2 — development UI
 
 ```sh
-export PGDATA="$PWD/.work/pgdata" PGHOST="$PWD/.work" PGPORT=55321
-mkdir -p "$PGHOST"
-if [ ! -f "$PGDATA/PG_VERSION" ]; then
-  initdb -D "$PGDATA" --auth-local=peer --auth-host=reject -E UTF8 --locale=C
-fi
-pg_ctl -D "$PGDATA" status >/dev/null || pg_ctl -D "$PGDATA" -l "$PGDATA/server.log" -o "-k '$PGHOST' -p $PGPORT -c listen_addresses=''" start
-psql -d postgres -Atc "SELECT 1 FROM pg_database WHERE datname='tripmate'" | grep -qx 1 || createdb tripmate
-export DATABASE_URL="postgresql:///tripmate?host=$PGHOST&port=$PGPORT"
-USE_MOCK_DATA=true OPENAI_API_KEY='' LANGSMITH_TRACING=false MCP_TRANSPORT=stdio python -m uvicorn app.main:app
+curl -fsS http://127.0.0.1:8000/health
+npm --prefix frontend run dev
 ```
 
-Stop Uvicorn with Ctrl+C, then run `pg_ctl -D "$PGDATA" stop -m fast`. For tests on this cluster create tripmate_test once using `createdb tripmate_test` and replace the test URL below with `"postgresql:///tripmate_test?host=$PGHOST&port=$PGPORT"`.
+Open [ThinkAway](http://127.0.0.1:5173). Vite proxies /api and /health without replacing the browser Host. Keep the same hostname throughout. Sign up using a test account. No paid keys or email delivery are needed.
+
+### Single-service production build
+
+```sh
+npm --prefix frontend run build
+```
+
+The running backend serves frontend/dist at [port 8000](http://127.0.0.1:8000). Direct links to all eight pages resolve to the React shell. The API enforces account access independent of client routing. Libraries, Inter fonts and Lucide icons are bundled. Charts and PDF tooling are loaded on demand.
 
 ## Architecture
 
@@ -110,7 +125,9 @@ graph TD;
 | app/graph.py, state.py, nodes/, prompts.py | Routing, reducers, guardrail, supervisor, specialized agents and human review |
 | app/mcp_client.py, mcp_server/server.py | LangChain MCP adapter, FastMCP discovery and five typed tools |
 | common/ | Frozen settings, model factory, contracts, extraction and async providers |
-| app/templates/, app/static/ | Jinja2, CSS, vanilla JS, marked, DOMPurify and html2pdf |
+| app/accounts.py, db.py, trips.py, migrations/ | Sessions, additive PostgreSQL schema and owner-scoped trip summaries |
+| frontend/src/ | React Router, shared layout, forms, API client, Recharts, sanitized Markdown and PDF export |
+| frontend/tests/ | Node unit tests and Chrome integration |
 | tests/ | Provider, graph, persistence, HTTP, resilience and browser checks |
 | Dockerfile, render.yaml, .github/workflows/ | Packaging and automated verification |
 
@@ -120,6 +137,7 @@ See [.env.example](.env.example) for every default. Process variables override t
 
 | Variables | Meaning |
 |---|---|
+| COOKIE_SECURE | Set true under HTTPS in production. False only for local HTTP. |
 | DATABASE_URL | Required PostgreSQL connection. Use Render's internal URL in the same region. Require TLS with sslmode=require for external connections. |
 | USE_MOCK_DATA | Defaults to true. Deterministic travel data. The keyless fallback uses rules and templates. |
 | LLM_PROVIDER, MODEL_NAME, OPENAI_API_KEY | openai and gpt-4o-mini by default. A supplied OpenAI key enables paid model calls even with simulated providers. Other providers need their LangChain integration installed. |
@@ -132,41 +150,41 @@ See [.env.example](.env.example) for every default. Process variables override t
 
 ## API and recovery
 
+All mutations require the X-ThinkAway header with value 1. Browser requests must be same-origin. Use the React client for cookie handling. The API rejects cross-site fetch metadata, mismatched origins and unapproved requests without allowing cross-origin credentials. JSON request bodies are limited to 32 KiB. For authenticated integrations use the same cookie jar throughout.
+
 | Method | Path | Behavior |
 |---|---|---|
-| GET | / | Planner |
-| GET | /health | 200 when PostgreSQL and MCP respond, otherwise 503. Database setup failure aborts startup. |
-| POST | /api/plan | JSON query of 1–2000 characters. For clarification send the combined original query and answer with the same thread_id. |
-| POST | /api/resume | JSON thread_id, action (approve or revise), and feedback for revisions. Send the pending ETag back as If-Match to make retries safe. |
-| GET | /api/state/{thread_id} | Restore the last response and pending version. The UI saves the ID in sessionStorage. |
+| GET | /health | Checks MCP and PostgreSQL. Startup fails if database setup fails. |
+| POST | /api/register, /api/login | Submit email and password, plus name for registration. Issues a rotating HttpOnly session cookie. |
+| GET | /api/session | Current account or null, demo and keyless flags. |
+| PATCH | /api/account | Update name. |
+| POST | /api/logout | Invalidate session and clear cookie. |
+| POST | /api/plan | Submit query of 1–2000 characters. For clarification send the combined answer and original query with the same thread_id. |
+| POST | /api/resume | Submit thread_id, approve or revise action, and feedback for revisions. Echo ETag in If-Match for duplicate protection. |
+| GET | /api/state/{thread_id} | Restore an owned plan from the checkpoint. |
+| GET | /api/trips | Current user’s trip summaries in creation order, newest first. |
+| DELETE | /api/trips/{thread_id} | Permanently remove ownership and listing after UI confirmation. LangGraph records are retained. |
 
-```sh
-curl -i http://127.0.0.1:8000/api/plan -H 'Content-Type: application/json' \
-  -d '{"query":"Plan 3 days in Goa from Delhi, budget 35000"}'
-```
+Responses extend the original plan fields with options, daily weather, revision metadata, version and actual agent statuses. Loading indicates a pending request. There is no simulated live execution. An unavailable cost source is listed as missing. Treat partial estimates accordingly.
 
-Responses include thread_id, status, message, draft, constraints, budget, routing and errors. Status is blocked, clarify, awaiting_approval, completed or error. X-Revision carries the current counter. Unknown threads and unversioned resumes without a pending review return 404. Invalid fields return 422. Send JSON with Content-Length up to 32 KiB. A failed provider contributes zero for missing costs and adds a warning. Treat partial estimates accordingly.
+Migrations run in version order under a transaction advisory lock. ta_migrations tracks applied files. ta_users, ta_sessions and ta_attempts are separate from ta_trips, which stores only owner, thread UUID, summary fields and timestamps. The saver retains graph outputs. No legacy anonymous record is automatically claimable. Back up the database before rollout.
 
 ## Verification
 
-Use an isolated PostgreSQL database. Tests persist synthetic threads. Never use a production database.
+Use a separate test database. The following assumes the local helper above was sourced and the Conda environment is active. Set TEST_DATABASE_URL yourself if using a managed test instance. Browser tests require Chrome, Node 24 and port 18761.
 
 ```sh
-conda activate thinkaway
-createdb tripmate_test  # once
-export DATABASE_URL=postgresql://localhost:5432/tripmate_test
-export USE_MOCK_DATA=true OPENAI_API_KEY='' LANGSMITH_TRACING=false
 python -m pip install pyflakes==3.2.0
 python -m pip check
-python -m pytest -q
 pyflakes app common mcp_server tests
-node --check app/static/js/app.js
-# Optional browser QA requires Node 20+, Google Chrome and network access to cdnjs
-npm install --no-save --no-package-lock playwright-core@1.62.1
-node tests/browser.cjs
+npm --prefix frontend run lint
+npm --prefix frontend test
+npm --prefix frontend run build
+DATABASE_URL="${TEST_DATABASE_URL:?Set a separate test database}" python -m pytest -q
+DATABASE_URL="$TEST_DATABASE_URL" node frontend/tests/browser.cjs
 ```
 
-The browser test starts and restarts Uvicorn on port 18761, checks 360px layout, clarification, sanitized feedback, review, approval, PDF downloads and simulated network failure. The deliberate aborted request may appear in the console. Python tests exercise all routing masks, a parallelism barrier, real stdio MCP, mock failures, PostgreSQL restarts and revision limits. CI also builds and probes the image.
+Chrome deliberately aborts one request to exercise Retry. Automated tests persist synthetic accounts and plans. Repeated runs in quick succession can trigger the real authentication limiter. CI also builds and probes the container.
 
 ## Docker
 
@@ -183,8 +201,8 @@ curl -fsS http://127.0.0.1:8000/health
 
 1. Review `git status --short` and `git log --oneline`. Create an empty GitHub repository named `ThinkAway`. Set `REPO_URL` to its SSH URL, then run `git remote add origin "$REPO_URL"` and `git push -u origin main`. Require the Verify ThinkAway workflow to pass.
 2. In Render select New → Blueprint, connect the repository and review [render.yaml](render.yaml). The proposed Singapore Starter web service and Basic database are **paid resources**. Review costs before applying. The Blueprint connects the internal database URL, disables external database access and selects one instance, stdio and /health. Automatic redeploys are disabled.
-3. For manual setup create Render Postgres and a Docker web service in the same region. Set DATABASE_URL from the internal connection string, USE_MOCK_DATA=true, MCP_TRANSPORT=stdio and health path /health. Let Render supply PORT. Configure optional secrets in the dashboard. Use a private service or access gate until abuse controls are in place.
-4. Check /health, submit the Goa example, restart the web service, restore the draft and approve. Check a PDF download and optional LangSmith spans. Free web services can sleep when idle, delaying the first request. See [Blueprint fields](https://render.com/docs/blueprint-spec), [Postgres connections](https://render.com/docs/postgresql-creating-connecting) and [free service limits](https://render.com/docs/free).
+3. For manual setup create Render Postgres and a Docker web service in the same region. Set DATABASE_URL from the internal connection string, COOKIE_SECURE=true, USE_MOCK_DATA=true, MCP_TRANSPORT=stdio and health path /health. Preserve the public Host header at the proxy and terminate HTTPS at ingress. Let Render supply PORT. Configure optional secrets in the dashboard. Use a private service or access gate until abuse controls are in place.
+4. Check /health, register, submit the Goa example, restart the web service, restore the draft and approve. Check a PDF download and optional LangSmith spans. Free web services can sleep when idle, delaying the first request. See [Blueprint fields](https://render.com/docs/blueprint-spec), [Postgres connections](https://render.com/docs/postgresql-creating-connecting) and [free service limits](https://render.com/docs/free).
 
 ## Existing installations
 
@@ -194,6 +212,7 @@ The project identifier is `thinkaway`. Existing installations can still use `con
 
 - The sequential provider CLI and parallel MCP CLI are preserved in Git at 3baf52c. The current tree has one application per the consolidation request. Direct LangChain wrappers remain test fixtures. The supplied specification stays local.
 - Recommendations, totals, the rounded 10% buffer and final Markdown assembly run in Python. This preserves prices and the approved text even when a model generates practical tips. Hotel costs assume one room. Mocks are illustrative, oriented toward Indian destinations and limited in natural language understanding. They do not verify availability. Check generated advice independently.
-- The request classifier is a relevance filter, not an authorization system. No login is provided. A UUID is a bearer capability for reading and changing a trip. Protect it like a secret. Do not collect passport or payment details. Keep checkpoint storage private, set a retention policy, redact proxy logs and restrict trace access. Tracing metadata includes thread IDs. Review third-party data handling before enabling live providers.
-- Use exactly one worker and one replica for process-local resume locks. Submit the current version on each review. Before public exposure add gateway rate limits, request quotas and spending caps. Use shared locking before scaling horizontally. Avoid sharing real itineraries on an anonymous demo. TLS belongs at the ingress.
-- MCP 1.x is pinned because the adapter requires a version below 2. The default stdio session starts once per process. Restart the service after changing tools or if the session fails. A4 export is client-side and rasterized. Very long plans may exceed browser canvas limits.
+- The authorized workspace upgrade replaces the Jinja interface with one React application and adds first-party accounts. The original CLI and pre-migration frontend remain in Git history. Authentication changes access requirements for existing API clients.
+- Passwords are hashed with Argon2id. Only digests of random session tokens are stored. Sessions expire after seven days. Production uses a Secure, HttpOnly, SameSite=Lax host cookie. Sign-in and registration have separate ten-minute limits of eight attempts per normalized email and sixty per client address. Configure trusted proxy handling and enforce additional gateway quotas before public use. Protect database backups and restrict trace access.
+- Use one instance and one worker for resume coordination. Protect live API spending with quotas. Plan for retention and erasure of checkpoints, including deleted and historical trips. UI deletion revokes access without physically erasing checkpoint content. There is no email verification, recovery or third-party sign-in.
+- MCP 1.x is pinned for compatibility. Browser A4 export uses rasterized pages. Very long trips may exceed canvas limits. The planner and export are lazy-loaded to keep the landing bundle smaller.
