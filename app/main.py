@@ -14,27 +14,35 @@ from fastapi.staticfiles import StaticFiles
 from langchain_core.messages import HumanMessage
 from langchain_mcp_adapters.tools import load_mcp_tools
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
-from langgraph.types import Command
-from pydantic import BaseModel, Field
+from langgraph.types import Command, Overwrite
+from pydantic import BaseModel, Field, field_validator
 
 from app.mcp_client import build_client
 from app.nodes.guardrail import classify
 from common.config import settings
+from common.llm import ModelError, contains_secret
+from common.observability import flush, span
 from common.schemas import BudgetResult, TripConstraints
 
-from . import accounts, trips
-from .db import open_database, query
+from common.quota import Limit
+from common.provider_quota import attach
+from . import accounts, trips, quotas
+from .db import checkpoint_pool, open_database, query
 from .graph import build_graph
-from .nodes.agents import is_one_way
+from .nodes.agents import agent_status, completion_issue, is_one_way
 
 
 @asynccontextmanager
 async def lifespan(app):
     async with AsyncExitStack() as stack:
         try:
-            async with asyncio.timeout(15):
-                saver = await stack.enter_async_context(
-                    AsyncPostgresSaver.from_conn_string(settings.DATABASE_URL)
+            async with asyncio.timeout(90 if settings.hosted else 15):
+                saver = (
+                    AsyncPostgresSaver(await checkpoint_pool(stack))
+                    if settings.hosted
+                    else await stack.enter_async_context(
+                        AsyncPostgresSaver.from_conn_string(settings.DATABASE_URL)
+                    )
                 )
                 await saver.setup()
                 app.state.pool = await open_database(stack)
@@ -49,9 +57,10 @@ async def lifespan(app):
         app.state.locks = [asyncio.Lock() for _ in range(128)]
         try:
             async with asyncio.timeout(settings.TOOL_TIMEOUT_SECONDS):
-                session = await stack.enter_async_context(
-                    build_client().session("tripmate")
-                )
+                client = build_client()
+                if settings.MCP_TRANSPORT == "stdio" and not settings.USE_MOCK_DATA:
+                    await attach(stack, client, app.state.pool, settings)
+                session = await stack.enter_async_context(client.session("tripmate"))
             tools = await asyncio.wait_for(
                 load_mcp_tools(session), settings.TOOL_TIMEOUT_SECONDS
             )
@@ -61,6 +70,7 @@ async def lifespan(app):
             app.state.session = session
             app.state.graph = build_graph(tools, saver)
         yield
+        await flush()
 
 
 app = FastAPI(
@@ -68,6 +78,9 @@ app = FastAPI(
     description="Multi-Agent AI Travel Planning Platform",
     summary="Think smart. Get away.",
     lifespan=lifespan,
+    # Interactive documentation uses external scripts. Keep it off production origins.
+    docs_url=None if settings.COOKIE_SECURE else "/docs",
+    redoc_url=None if settings.COOKIE_SECURE else "/redoc",
 )
 
 app.include_router(accounts.router)
@@ -102,7 +115,16 @@ async def protect(request, call_next):
         length = request.headers.get("content-length", "")
         if not length.isdecimal() or len(length) > 6 or int(length) > 32768:
             return JSONResponse({"detail": "Send a JSON request under 32 KiB."}, 413)
-    response = await call_next(request)
+    try:
+        response = await call_next(request)
+    except Exception as exc:
+        # Driver messages can contain bound values and service addresses.
+        logger.error("Request failed (%s)", type(exc).__name__)
+        response = JSONResponse(
+            {"detail": "Service temporarily unavailable. Please retry."}, 503
+        )
+    if settings.COOKIE_SECURE:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
     response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -116,12 +138,20 @@ async def protect(request, call_next):
     return response
 
 
+def safe_prompt(value):
+    if contains_secret(value) or "\x00" in value:
+        raise ValueError("Remove credentials or invalid characters.")
+    return value
+
+
 class Plan(BaseModel):
+    _safe_query = field_validator("query")(safe_prompt)
     query: str = Field(min_length=1, max_length=2000, pattern=r"\S")
     thread_id: UUID | None = None
 
 
 class Resume(BaseModel):
+    _safe_feedback = field_validator("feedback")(safe_prompt)
     thread_id: UUID
     action: Literal["approve", "revise"]
     feedback: str = Field(default="", max_length=2000)
@@ -147,11 +177,29 @@ class PlanResponse(BaseModel):
     version: str | None = None
     steps: dict[str, str] = Field(default_factory=dict)
     one_way: bool = False
-    demo: bool = settings.USE_MOCK_DATA or not settings.SERPAPI_KEY
+    demo: bool = settings.USE_MOCK_DATA
 
 
 @app.exception_handler(RequestValidationError)
 async def invalid(request, exc):
+    if any(
+        str(e.get("msg", "")).endswith("Remove credentials or invalid characters.")
+        for e in exc.errors()
+    ):
+        return JSONResponse(
+            {"detail": "Remove credentials or invalid characters from your request."},
+            422,
+        )
+    if request.url.path in {"/api/register", "/api/account/password"} and any(
+        error["loc"][-1:] in (("password",), ("new_password",))
+        for error in exc.errors()
+    ):
+        return JSONResponse(
+            {
+                "detail": "Use 6–12 characters, including at least one non-space character."
+            },
+            422,
+        )
     return JSONResponse({"detail": "Check the request fields and length."}, 422)
 
 
@@ -178,7 +226,12 @@ async def health():
             if not app.state.graph:
                 raise RuntimeError()
             await app.state.session.send_ping()
-            await app.state.saver.conn.execute("SELECT 1")
+            await query(app, "SELECT 1 FROM ta_provider_days LIMIT 0")
+            if settings.hosted:
+                async with app.state.saver.conn.connection() as conn:
+                    await conn.execute("SELECT 1")
+            else:
+                await app.state.saver.conn.execute("SELECT 1")
     except Exception:
         return JSONResponse({"status": "unavailable"}, 503)
     return {"status": "ok"}
@@ -189,24 +242,33 @@ def agent_steps(s):
     if not s["guardrail"]["allowed"]:
         return steps
     steps["supervisor"] = "Complete"
-    for key in s.get("selected_agents", []):
-        result = s.get({"flight": "flights", "hotel": "hotels"}.get(key, key))
-        if any(error.startswith(key + " data") for error in s.get("errors", [])):
-            steps[key] = "Unavailable"
-        elif result:
-            steps[key] = "Complete"
+    for key in ("flight", "hotel", "weather", "budget", "itinerary"):
+        if key not in s.get("selected_agents", []):
+            steps[key] = "Skipped"
+        elif s.get("needs_clarification"):
+            steps[key] = "Clarification required"
         else:
-            steps[key] = "Selected"
+            steps[key] = agent_status(s, key)
     if s.get("status") == "completed":
         steps["final"] = "Complete"
+    elif s.get("status") == "clarify":
+        steps["final"] = "Clarification required"
     return steps
+
+
+def checked_state(values):
+    if values.get("status") == "completed":
+        issue = completion_issue(values, values.get("selected_agents", []))
+        if issue:
+            return {**values, "status": "clarify", "final_response": issue}
+    return values
 
 
 async def execute(uid, response, user, body=None, version=None):
     tid = str(uid)
     cfg = dict(
         configurable=dict(thread_id=tid),
-        metadata=dict(thread_id=tid, app="thinkaway"),
+        metadata=dict(app="thinkaway"),
         tags=["thinkaway"],
         run_name="trip_plan",
     )
@@ -219,7 +281,11 @@ async def execute(uid, response, user, body=None, version=None):
             if not new:
                 await trips.owned(app, uid, user)
             before = await g.aget_state(cfg) if isinstance(body, Resume) else None
-            async with lock:
+            async with lock, AsyncExitStack() as admission:
+                if body is not None:
+                    await admission.enter_async_context(
+                        quotas.workflow(app.state.pool, settings, uid, user["id"])
+                    )
                 if new:
                     await query(
                         app,
@@ -232,13 +298,16 @@ async def execute(uid, response, user, body=None, version=None):
                 value = None
                 retry_node = False
                 if isinstance(body, Plan):
-                    if body.thread_id and snap.values.get("status") != "clarify":
+                    if (
+                        body.thread_id
+                        and checked_state(snap.values).get("status") != "clarify"
+                    ):
                         raise HTTPException(404, "No open clarification.")
                     value = dict(
                         user_query=body.query,
                         messages=[HumanMessage(body.query)],
                         revision_count=0,
-                        errors=[],
+                        errors=Overwrite([]) if body.thread_id else [],
                         trace=[],
                     )
                 elif isinstance(body, Resume):
@@ -261,23 +330,33 @@ async def execute(uid, response, user, body=None, version=None):
                         and (not version or version == snap.interrupts[0].id)
                     ):
                         if body.action == "revise":
-                            if (
-                                not body.feedback.strip()
-                                or not (
-                                    await classify(
-                                        "Travel itinerary revision: " + body.feedback,
-                                        revision=True,
+                            with span("revision_guardrail", root=True):
+                                if (
+                                    not body.feedback.strip()
+                                    or not (
+                                        await classify(
+                                            "Travel itinerary revision: "
+                                            + body.feedback,
+                                            revision=True,
+                                        )
+                                    ).allowed
+                                ):
+                                    raise HTTPException(
+                                        422, "Describe a safe itinerary change."
                                     )
-                                ).allowed
-                            ):
-                                raise HTTPException(
-                                    422, "Describe a safe itinerary change."
-                                )
                         value = Command(resume=body.model_dump(exclude={"thread_id"}))
                 if value is not None or retry_node:
-                    await g.ainvoke(value, cfg)
+                    action = (
+                        body.action
+                        if isinstance(body, Resume)
+                        else ("plan" if new else "clarify")
+                    )
+                    with span("trip_" + action, root=True) as meta:
+                        meta["retry"] = retry_node
+                        result = await g.ainvoke(value, cfg)
+                        meta["pending"] = bool(result and result.get("__interrupt__"))
                     snap = await g.aget_state(cfg)
-                s = snap.values
+                s = checked_state(snap.values)
                 if not s:
                     raise HTTPException(404, "Trip not found.")
                 pending = bool(snap.interrupts)
@@ -297,6 +376,17 @@ async def execute(uid, response, user, body=None, version=None):
                     thread_id=tid,
                     status=status,
                     query=s["user_query"],
+                    demo=any(
+                        (s.get(key) or {})
+                        .get("notes", "")
+                        .lower()
+                        .startswith(("mock", "simulated"))
+                        for key in ("flights", "hotels")
+                    )
+                    or (s.get("weather") or {})
+                    .get("summary", "")
+                    .lower()
+                    .startswith(("mock", "simulated")),
                     feedback=s.get("feedback", ""),
                     itinerary=s.get("itinerary"),
                     flights=s.get("flights"),
@@ -319,6 +409,10 @@ async def execute(uid, response, user, body=None, version=None):
                 )
     except HTTPException:
         raise
+    except Limit as exc:
+        raise HTTPException(429, str(exc)) from None
+    except ModelError as exc:
+        return PlanResponse(thread_id=tid, status="error", message=str(exc))
     except Exception as exc:
         logging.error(
             "Planning failure %s %s",

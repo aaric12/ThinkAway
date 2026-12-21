@@ -42,7 +42,10 @@ function App() {
   const [user, setUser] = useState(),
     [error, setError] = useState("");
   useEffect(() => {
-    const reset = () => setUser(null);
+    const reset = () => {
+      sessionStorage.removeItem("thinkaway.prompt");
+      setUser(null);
+    };
     window.addEventListener("signedout", reset);
     api("session")
       .then((d) => {

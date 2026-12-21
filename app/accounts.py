@@ -2,12 +2,13 @@ import asyncio
 import hashlib
 import re
 import secrets
+from typing import Annotated
 from uuid import uuid4
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, Field, SecretStr, field_validator
+from pydantic import AfterValidator, BaseModel, Field, SecretStr, field_validator
 
 from common.config import settings
 
@@ -30,9 +31,24 @@ class Profile(BaseModel):
         return v.strip()
 
 
+def nonblank(value: SecretStr) -> SecretStr:
+    if not value.get_secret_value().strip():
+        raise ValueError("Password cannot be blank")
+    return value
+
+
+# Existing credentials may predate the shorter limit.
+ExistingPassword = Annotated[
+    SecretStr, Field(min_length=6, max_length=128), AfterValidator(nonblank)
+]
+NewPassword = Annotated[
+    SecretStr, Field(min_length=6, max_length=12), AfterValidator(nonblank)
+]
+
+
 class Credentials(BaseModel):
     email: str = Field(max_length=254)
-    password: SecretStr
+    password: ExistingPassword
 
     @field_validator("email")
     @classmethod
@@ -45,42 +61,61 @@ class Credentials(BaseModel):
             raise ValueError("Invalid email")
         return v
 
-    @field_validator("password")
-    @classmethod
-    def validate_password(cls, v):
-        if (
-            not 12 <= len(v.get_secret_value()) <= 128
-            or not v.get_secret_value().strip()
-        ):
-            raise ValueError("Invalid password")
-        return v
-
 
 class Registration(Profile, Credentials):
-    pass
+    password: NewPassword
+
+
+class PasswordChange(BaseModel):
+    current_password: ExistingPassword
+    new_password: NewPassword
 
 
 def digest(value):
     return hashlib.sha256(value.encode()).digest()
 
 
-async def throttle(request, email, action):
-    # Shared across workers and restarts. Store opaque counters, never raw email or IP.
-    for key, limit in [
-        (request.client.host if request.client else "unknown", 60),
-        (email, 8),
-    ]:
-        row = await query(
-            request.app,
-            """INSERT INTO ta_attempts AS a VALUES (%s,1,now()+interval '10 minutes')
+async def increment(conn, key, daily=False):
+    cur = await conn.execute(
+        """INSERT INTO ta_attempts AS a VALUES (%s,1,
+        CASE WHEN %s THEN (date_trunc('day',now() AT TIME ZONE 'UTC') + interval '1 day') AT TIME ZONE 'UTC'
+        ELSE now()+interval '10 minutes' END)
         ON CONFLICT(bucket) DO UPDATE SET
         attempts=CASE WHEN a.expires_at<=now() THEN 1 ELSE a.attempts+1 END,
-        expires_at=CASE WHEN a.expires_at<=now() THEN now()+interval '10 minutes' ELSE a.expires_at END
+        expires_at=CASE WHEN a.expires_at<=now() THEN excluded.expires_at ELSE a.expires_at END
         RETURNING attempts""",
-            (digest(action + key),),
-        )
-        if row["attempts"] > limit:
-            raise HTTPException(429, "Too many attempts. Try again later.")
+        (digest(key), daily),
+    )
+    return (await cur.fetchone())["attempts"]
+
+
+async def throttle(request, email, action):
+    # Shared across workers and restarts. Store opaque counters, never raw email or IP.
+    register = action == "register"
+    for key, limit in [
+        (
+            request.client.host if request.client else "unknown",
+            (
+                settings.REGISTER_IP_PER_10_MIN
+                if register
+                else settings.LOGIN_IP_PER_10_MIN
+            ),
+        ),
+        (
+            email,
+            (
+                settings.REGISTER_EMAIL_PER_10_MIN
+                if register
+                else settings.LOGIN_EMAIL_PER_10_MIN
+            ),
+        ),
+    ]:
+        async with request.app.state.pool.connection() as conn:
+            count = await increment(conn, action + key)
+        if count > limit:
+            raise HTTPException(
+                429, "Too many attempts. Please try again in ten minutes."
+            )
     await query(request.app, "DELETE FROM ta_attempts WHERE expires_at<=now()")
 
 
@@ -101,17 +136,16 @@ async def require_user(user=Depends(current)):
     return user
 
 
-async def issue(request, response, user):
+async def issue(conn, request, response, user):
     token = secrets.token_urlsafe(32)
-    async with request.app.state.pool.connection() as conn:
-        await conn.execute(
-            "DELETE FROM ta_sessions WHERE digest=%s OR expires_at<=now()",
-            (digest(request.cookies.get(COOKIE, "")),),
-        )
-        await conn.execute(
-            "INSERT INTO ta_sessions VALUES (%s,%s,now()+%s * interval '1 second')",
-            (digest(token), user["id"], LIFETIME),
-        )
+    await conn.execute(
+        "DELETE FROM ta_sessions WHERE digest=%s OR expires_at<=now()",
+        (digest(request.cookies.get(COOKIE, "")),),
+    )
+    await conn.execute(
+        "INSERT INTO ta_sessions VALUES (%s,%s,now()+%s * interval '1 second')",
+        (digest(token), user["id"], LIFETIME),
+    )
     response.set_cookie(
         COOKIE,
         token,
@@ -128,10 +162,8 @@ async def issue(request, response, user):
 async def session(user=Depends(current)):
     return {
         "user": user,
-        "demo": settings.USE_MOCK_DATA or not settings.SERPAPI_KEY,
-        "keyless": settings.USE_MOCK_DATA
-        and settings.LLM_PROVIDER == "openai"
-        and not settings.OPENAI_API_KEY,
+        "demo": settings.USE_MOCK_DATA,
+        "keyless": settings.keyless,
     }
 
 
@@ -140,15 +172,16 @@ async def register(body: Registration, request: Request, response: Response):
     await throttle(request, body.email, "register")
     async with request.app.state.hash_slots:
         encoded = await asyncio.to_thread(hasher.hash, body.password.get_secret_value())
-    user = await query(
-        request.app,
-        """INSERT INTO ta_users(id,name,email,password_hash) VALUES (%s,%s,%s,%s)
-        ON CONFLICT(email) DO NOTHING RETURNING id,name,email""",
-        (uuid4(), body.name, body.email, encoded),
-    )
-    if not user:
-        raise HTTPException(409, "Could not create an account with these details.")
-    return await issue(request, response, user)
+    async with request.app.state.pool.connection() as conn:
+        cursor = await conn.execute(
+            """INSERT INTO ta_users(id,name,email,password_hash) VALUES (%s,%s,%s,%s)
+            ON CONFLICT(email) DO NOTHING RETURNING id,name,email""",
+            (uuid4(), body.name, body.email, encoded),
+        )
+        user = await cursor.fetchone()
+        if not user:
+            raise HTTPException(409, "Could not create an account with these details.")
+        return await issue(conn, request, response, user)
 
 
 @router.post("/login")
@@ -169,7 +202,17 @@ async def login(body: Credentials, request: Request, response: Response):
         user = None
     if not user:
         raise HTTPException(401, "Incorrect email or password.")
-    return await issue(request, response, user)
+    # Verification runs outside the transaction. A concurrent password change
+    # must either revoke this session or make the verified hash stale.
+    async with request.app.state.pool.connection() as conn:
+        cursor = await conn.execute(
+            "SELECT id,name,email FROM ta_users WHERE id=%s AND password_hash=%s FOR UPDATE",
+            (user["id"], encoded),
+        )
+        verified = await cursor.fetchone()
+        if not verified:
+            raise HTTPException(401, "Incorrect email or password.")
+        return await issue(conn, request, response, verified)
 
 
 @router.post("/logout")
@@ -194,3 +237,45 @@ async def update(body: Profile, request: Request, user=Depends(require_user)):
             (body.name, user["id"]),
         )
     }
+
+
+@router.patch("/account/password")
+async def change_password(
+    body: PasswordChange,
+    request: Request,
+    response: Response,
+    user=Depends(require_user),
+):
+    await throttle(request, user["email"], "change-password")
+    row = await query(
+        request.app, "SELECT password_hash FROM ta_users WHERE id=%s", (user["id"],)
+    )
+    old = row["password_hash"]
+    async with request.app.state.hash_slots:
+        try:
+            await asyncio.to_thread(
+                hasher.verify, old, body.current_password.get_secret_value()
+            )
+        except VerificationError:
+            raise HTTPException(400, "Incorrect current password.") from None
+        encoded = await asyncio.to_thread(
+            hasher.hash, body.new_password.get_secret_value()
+        )
+    async with request.app.state.pool.connection() as conn:
+        result = await conn.execute(
+            "UPDATE ta_users SET password_hash=%s WHERE id=%s AND password_hash=%s",
+            (encoded, user["id"], old),
+        )
+        if not result.rowcount:
+            raise HTTPException(409, "Password changed. Please sign in again.")
+        # Abort the entire transaction if the initiating session was revoked.
+        rows = await conn.execute(
+            "DELETE FROM ta_sessions WHERE user_id=%s RETURNING digest, expires_at > clock_timestamp() AS active",
+            (user["id"],),
+        )
+        current_digest = digest(request.cookies[COOKIE])
+        if not any(
+            r["digest"] == current_digest and r["active"] for r in await rows.fetchall()
+        ):
+            raise HTTPException(401, "Sign in to continue.")
+        return await issue(conn, request, response, user)

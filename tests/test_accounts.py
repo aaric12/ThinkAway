@@ -145,3 +145,68 @@ def test_session_expiry_and_password_storage():
             assert expired.rowcount == 1
         assert c.get("/api/session").json()["user"] is None
         assert c.get("/api/trips").status_code == 401
+
+
+def test_password_boundaries():
+    from uuid import uuid4
+
+    with TestClient(app, headers={"X-ThinkAway": "1"}) as c:
+        for size in (5, 6, 12, 13):
+            value = secrets.token_hex(8)[:size]
+            fields = dict(name="Test", email=f"{uuid4()}@example.org", password=value)
+            result = c.post("/api/register", json=fields)
+            valid = size in (6, 12)
+            assert result.status_code == (201 if valid else 422)
+            if valid:
+                c.post("/api/logout")
+                assert c.post("/api/login", json=fields).status_code == 200
+            else:
+                assert "6–12" in result.json()["detail"]
+            owner = register(c)
+            result = c.patch(
+                "/api/account/password",
+                json={"current_password": owner["password"], "new_password": value},
+            )
+            assert result.status_code == (200 if valid else 422)
+            c.post("/api/logout")
+            if valid:
+                assert c.post("/api/login", json=owner).status_code == 401
+                owner["password"] = value
+            assert c.post("/api/login", json=owner).status_code == 200
+
+
+def test_legacy_password_login_and_change():
+    import psycopg
+    from app.accounts import hasher
+    from common.config import settings
+
+    with TestClient(app) as c:
+        fields = register(c)
+        other = c.cookies[COOKIE]
+        c.cookies.clear()
+        fields["password"] = secrets.token_hex(64)
+        with psycopg.connect(settings.DATABASE_URL) as conn:
+            conn.execute(
+                "UPDATE ta_users SET password_hash=%s WHERE email=%s",
+                (hasher.hash(fields["password"]), fields["email"]),
+            )
+        url = "/api/account/password"
+        body = dict(
+            current_password=fields["password"], new_password=secrets.token_hex(5)
+        )
+        assert c.patch(url, json=body).status_code == 401
+        assert c.post("/api/login", json=fields).status_code == 200
+        assert (
+            c.patch(
+                url, json={**body, "current_password": secrets.token_hex(5)}
+            ).status_code
+            == 400
+        )
+        assert c.patch(url, json=body).status_code == 200
+        assert c.get("/api/session").json()["user"]
+        assert (
+            c.get("/api/session", headers={"cookie": COOKIE + "=" + other}).json()[
+                "user"
+            ]
+            is None
+        )

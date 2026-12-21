@@ -1,6 +1,11 @@
 # Source this file from the project root in bash or zsh on macOS/Linux.
 # Use only for local development. Production must supply its own DATABASE_URL.
 thinkaway_local_db() {
+  case "${THINKAWAY_DB:-default}:${DATABASE_URL:-}" in
+    neon*:*|*:*.neon.tech*)
+      echo "Neon selected. Use a fresh shell for local PostgreSQL." >&2
+      return 1 ;;
+  esac
   if [ ! -f app/main.py ] || ! command -v pg_ctl >/dev/null; then
     echo "Open the repository root and put PostgreSQL tools on PATH." >&2
     return 1

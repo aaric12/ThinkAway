@@ -9,7 +9,7 @@ RUN npm run build
 FROM python:3.11-slim
 LABEL org.opencontainers.image.title="ThinkAway" \
       org.opencontainers.image.description="Multi-Agent AI Travel Planning Platform"
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 COOKIE_SECURE=true
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends libpq5 \
     && rm -rf /var/lib/apt/lists/* \

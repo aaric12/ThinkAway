@@ -2,6 +2,7 @@ import re
 from datetime import date
 
 from app.prompts import SUP
+from common.airports import NEARBY, departure, explicit_place, local_code
 from common.config import settings
 from common.llm import ask
 from common.parse import normalize, parse
@@ -27,10 +28,41 @@ def repair(names, q):
     ]
 
 
+def requested_services(q):
+    """Recover explicit service requests even when structured extraction omits them."""
+    text = q.lower()
+    names = [name for name in ORDER if re.search(rf"\b{name}s?\b", text)]
+    if re.search(r"\b(?:accommodation|lodging)\b", text):
+        names.append("hotel")
+    if re.search(r"\bforecast\b", text):
+        names.append("weather")
+    if "flight" in names and not re.search(
+        r"\b(?:budget breakdown|trip budget|budget planning)\b", text
+    ):
+        names = [n for n in names if n != "budget"]
+    allowed = repair(names, q)
+    return [n for n in allowed if n in names]
+
+
+def select_services(names, q):
+    explicit = requested_services(q)
+    full = re.search(
+        r"\b(?:plan|organize|build|create)\b.*\b(?:trip|holiday|vacation|tour)\b",
+        q,
+        re.I,
+    )
+    if (
+        explicit
+        and not full
+        and any(k in explicit for k in ("flight", "hotel", "weather"))
+    ):
+        return repair(explicit, q)
+    return repair([*names, *explicit], q)
+
+
 async def supervisor(s):
     q = s["user_query"]
     plan = await ask(SUP.format(today=date.today()), q, SupervisorPlan)
-    fallback = not plan
     try:
         if not plan:
             text = q.lower()
@@ -63,20 +95,83 @@ async def supervisor(s):
             routing_reason="Invalid trip details",
             trace=["supervisor: invalid"],
         )
-    if fallback and (not settings.USE_MOCK_DATA or settings.OPENAI_API_KEY):
-        c["assumptions"].append(
-            "Structured extraction unavailable. Used rule-based defaults."
-        )
-    agents = repair(plan.selected_agents, q)
+    agents = select_services(plan.selected_agents, q)
+    if agents == ["flight"]:
+        plan.reasoning = "Flight search using the requested departure and destination."
+    elif agents != plan.selected_agents:
+        plan.reasoning = "Selected the services requested in your message."
+    field = ""
+    ambiguous = False
     question = ""
-    if not c["destination"]:
+    if "flight" in agents:
+        before = (c["origin"], c["destination"])
+        c["starting_city"], c["origin"], ambiguous = departure(q, c["origin"])
+        if agents == ["flight"]:
+            # A departure date alone specifies a one-way search, not a three-day stay.
+            if (
+                not re.search(
+                    r"\b(?:round[ -]?trip|return(?:ing)?|back|\d+\s*(?:days?|nights?))\b",
+                    q,
+                    re.I,
+                )
+                and len(re.findall(r"\d{4}-\d{2}-\d{2}", q)) < 2
+            ):
+                c["end_date"] = None
+            c["style"] = None
+            c["num_days"] = None
+            c["interests"] = []
+            c["notes"] = None
+            c["assumptions"] = [
+                a for a in c["assumptions"] if a == "Start assumed 30 days from today"
+            ]
+            if not c["end_date"]:
+                c["assumptions"].append("One-way search. No return date requested.")
+
+        c["destination"] = explicit_place(q, "to", c["destination"])
+        if before != (c["origin"], c["destination"]):
+            plan.reasoning = "Using the locations explicitly given in your request."
+            for old, new in zip(before, (c["origin"], c["destination"])):
+                if old and old != new:
+                    c["assumptions"] = [
+                        a
+                        for a in c["assumptions"]
+                        if old.split(",")[0].casefold() not in a.casefold()
+                    ]
+
+    if not agents:
+        question = "Which travel service would you like me to search?"
+    elif not c["destination"]:
+        field = "destination"
         question = "Where would you like to go?"
     elif "flight" in agents and not c["origin"]:
-        question = "Which city are you leaving from?"
+        field = "origin"
+        question = (
+            "Which departure airport should I search? Enter one city or airport code."
+            if ambiguous or agents == ["flight"]
+            else "Which city are you leaving from?"
+        )
+    elif "flight" in agents:
+        for field, role in (("origin", "departure"), ("destination", "arrival")):
+            city = c[field].split(",")[0].casefold()
+            if city in NEARBY:
+                question = f"Which {role} airport should I use for {c[field]}? {NEARBY[city]} is a nearby option. Enter one city or airport code to confirm."
+            elif (
+                settings.USE_MOCK_DATA
+                and agents == ["flight"]
+                and not local_code(c[field])
+            ):
+                question = f"Please confirm the {role} airport for {c[field]} with its three-letter code."
+            if question:
+                if field == "origin" and not c["starting_city"]:
+                    c["starting_city"] = c[field]
+                c[field] = None
+                break
     return dict(
         constraints=c,
         selected_agents=agents,
         routing_reason=plan.reasoning,
+        clarification_field=field if question else "",
+        clarification_context=q if question else "",
         needs_clarification=bool(question),
         clarification_question=question,
         trace=["supervisor: " + ",".join(agents)],

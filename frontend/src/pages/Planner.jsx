@@ -39,7 +39,7 @@ function WorkflowPanel({ trip }) {
               <Icon />
               {name}
             </span>
-            <small className={label === "Complete" ? "good" : ""}>
+            <small className={label === "Complete" ? "good" : ["Failed", "Unavailable"].includes(label) ? "warning" : ""}>
               {label}
             </small>
           </div>
@@ -83,6 +83,7 @@ export default function Planner() {
       set(data);
       edit("");
     } catch (e) {
+      if (e.status === 429) retry.current = null;
       fail(e.message);
     } finally {
       loading(false);
@@ -100,20 +101,21 @@ export default function Planner() {
     started.current = true;
     const query = sessionStorage.getItem("thinkaway.prompt");
     if (thread) run("state/" + encodeURIComponent(thread));
-    else if (query) run("plan", { query });
+    else if (query) {
+      // Consume the login handoff once, even if the API rejects this prompt.
+      sessionStorage.removeItem("thinkaway.prompt");
+      run("plan", { query });
+    }
     // A route key remounts the planner when switching trips.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const pending = t?.status === "awaiting_approval",
-    done = t?.status === "completed",
+    flightOnly = t?.routing?.selected_agents?.length === 1 && t.routing.selected_agents[0] === "flight",
+    done = t?.status === "completed" && (!flightOnly || t.flights?.options?.length > 0),
     clarify = t?.status === "clarify";
   function ask(text) {
     if (!clarify) return run("plan", { query: text });
-    const prefix = t.constraints?.destination ? "from " : "to ";
-    const query = t.routing
-      ? t.query + " " + prefix + text.replace(/^(from|to) /i, "")
-      : text;
-    run("plan", { thread_id: t.thread_id, query });
+    run("plan", { thread_id: t.thread_id, query: text });
   }
   function review(action) {
     run("resume", {
@@ -137,7 +139,7 @@ export default function Planner() {
                 {pending
                   ? "Your draft is ready for review."
                   : done
-                    ? "Your plan is ready."
+                    ? (flightOnly ? "Your flight options are ready." : "Your plan is ready.")
                     : t.message}
               </p>
               {t.feedback && <small>Latest feedback · {t.feedback}</small>}

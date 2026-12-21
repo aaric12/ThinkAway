@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 
 
 class TripConstraints(BaseModel):
+    starting_city: Optional[str] = None
     origin: Optional[str] = None
     destination: Optional[str] = None
     start_date: Optional[str] = None  # ISO yyyy-mm-dd
@@ -42,13 +43,17 @@ class FlightOption(BaseModel):
     duration: str
     stops: int
     price_per_person_inr: float
+    party_price_inr: Optional[float] = None
+    route: str = ""
 
 
 class FlightResult(BaseModel):
+    searched_route: str = ""
     options: list[FlightOption]
     recommended_index: int = 0
     total_price_inr: float  # all travelers, round trip if return date given
     notes: str = ""
+    retrieved_at: Optional[str] = None
 
 
 class HotelOption(BaseModel):
@@ -56,6 +61,8 @@ class HotelOption(BaseModel):
     area: str
     rating: float
     price_per_night_inr: float
+    stay_price_inr: Optional[float] = None
+    rate_note: str = ""
 
 
 class HotelResult(BaseModel):
@@ -64,6 +71,7 @@ class HotelResult(BaseModel):
     nights: int
     total_price_inr: float
     notes: str = ""
+    retrieved_at: Optional[str] = None
 
 
 class WeatherDay(BaseModel):
@@ -72,10 +80,11 @@ class WeatherDay(BaseModel):
     temp_max_c: float
     rain_chance_pct: Optional[float] = None
     condition: str
+    basis: str = ""
 
 
 class WeatherResult(BaseModel):
-    source: Literal["forecast", "climatology"]
+    source: Literal["forecast", "climatology", "mixed", "historical"]
     daily: list[WeatherDay]
     summary: str
     packing_tips: list[str]
@@ -88,6 +97,7 @@ class BudgetResult(BaseModel):
     ]  # flights, hotel, food, local_transport, activities, buffer
     total_inr: float
     budget_inr: Optional[float]
+    partial: bool = False
     within_budget: Optional[bool]
     difference_inr: Optional[float]  # positive = under budget
     suggestions: list[str] = []

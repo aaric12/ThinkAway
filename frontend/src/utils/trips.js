@@ -24,6 +24,7 @@ export const filename = (c) =>
   c.start_date +
   ".pdf";
 export function budgetStatus(b) {
+  if (b.partial) return "Partial estimate · unavailable costs excluded";
   if (b.within_budget == null) return "No budget set";
   return (
     (b.within_budget ? "Within budget · " : "Over budget · ") +
@@ -31,3 +32,6 @@ export function budgetStatus(b) {
     (b.within_budget ? " remaining" : " exceeded")
   );
 }
+
+// Model headings can contain non-breaking or narrow non-breaking spaces.
+export const splitDays = (text) => text.split(/(?=^## Day[^\S\r\n]+\d+)/m);

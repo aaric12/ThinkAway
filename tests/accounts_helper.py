@@ -7,7 +7,7 @@ def register(client):
     fields = dict(
         name="Traveler",
         email=f"{uuid4()}@example.org",
-        password=secrets.token_urlsafe(),
+        password=secrets.token_urlsafe(9),
     )
     result = client.post("/api/register", json=fields)
     assert result.status_code == 201

@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useNavigate, Link } from "react-router-dom";
+import { NavLink, Outlet, Link } from "react-router-dom";
 import {
   LayoutDashboard,
   Route,
@@ -21,15 +21,14 @@ const links = [
 ];
 export default function Workspace() {
   const [open, toggle] = useState(false),
-    { user, setUser, demo, keyless } = useAccount(),
-    go = useNavigate(),
+    { user, demo, keyless } = useAccount(),
     [error, fail] = useState("");
   async function logout() {
     try {
       await api("logout", "POST", {});
       sessionStorage.removeItem("thinkaway.prompt");
-      setUser(null);
-      go("/", { replace: true });
+      // Leave the protected route before the session guard can redirect to login.
+      window.location.replace("/");
     } catch (e) {
       fail(e.message);
     }
@@ -92,7 +91,7 @@ export default function Workspace() {
       <main className="workspace-body stack">
         {(demo || keyless) && (
           <div className="mode">
-            <b>DEMO</b> {demo ? "Simulated flight and hotel prices. " : ""}
+            <b>DEMO</b> {demo ? "New searches use simulated travel data. " : ""}
             {keyless ? "Keyless planning." : ""}
           </div>
         )}

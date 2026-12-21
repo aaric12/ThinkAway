@@ -5,12 +5,16 @@ from functools import wraps
 from mcp.server.fastmcp import FastMCP
 
 from common.config import settings
+from common import providers
+from common.provider_quota import outbound
+from common.providers import ProviderLimit
 from common.providers.costs import get_local_costs
 from common.providers.flights import search_flights
 from common.providers.geo import geocode_destination
 from common.providers.hotels import search_hotels
 from common.providers.weather import get_weather
 
+providers.meter = outbound
 logging.basicConfig(stream=sys.stderr, level=logging.WARNING)
 mcp = FastMCP(
     "thinkaway-tools",
@@ -26,6 +30,8 @@ def expose(fn):
     async def safe(*args, **kwargs):
         try:
             return await fn(*args, **kwargs)
+        except ProviderLimit:
+            return {"error": "provider_limit"}
         except Exception:
             return {"error": fn.__name__ + " unavailable"}
 

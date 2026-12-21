@@ -14,3 +14,15 @@ htmlcov/
 *.egg-info/
 .DS_Store
 node_modules/
+.neon
+*.dump
+*.sql.gz
+*.backup
+*.pem
+*.key
+*.p12
+*.pfx
+*.pgpass
+.pgpass
+*.log
+.envrc

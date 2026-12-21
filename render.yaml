@@ -10,18 +10,17 @@ services:
     envVars:
       - key: COOKIE_SECURE
         value: "true"
-      - key: DATABASE_URL
-        fromDatabase:
-          name: tripmate-db
-          property: connectionString
+      - key: THINKAWAY_DB
+        value: neon
+      - key: NEON_DIRECT_URL
+        sync: false
+      - key: NEON_POOLED_URL
+        sync: false
+      - key: LLM_PROVIDER
+        value: demo
       - key: USE_MOCK_DATA
         value: "true"
       - key: MCP_TRANSPORT
         value: stdio
       - key: LANGSMITH_TRACING
         value: "false"
-databases:
-  - name: tripmate-db
-    region: singapore
-    plan: basic-256mb
-    ipAllowList: []

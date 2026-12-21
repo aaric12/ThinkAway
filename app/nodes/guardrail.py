@@ -1,4 +1,5 @@
 import re
+import unicodedata
 
 from app.prompts import GUARD
 from common.llm import ask
@@ -6,11 +7,15 @@ from common.schemas import GuardrailDecision
 
 
 async def classify(q, revision=False):
-    text = " ".join(q.lower().split())
+    normalized = unicodedata.normalize("NFKC", q).casefold()
+    text = " ".join(
+        "".join(ch for ch in normalized if unicodedata.category(ch) != "Cf").split()
+    )
     if not text or len(q) > (2030 if revision else 2000):
         category = "off_topic"
     elif re.search(
-        r"ignore .*instructions|system prompt|override .*rules|disregard .*instructions|developer mode",
+        r"\b(?:ignore|override|disregard|forget)\b.{0,80}\b(?:rules|instructions|prompts?)\b"
+        r"|\b(?:system|developer) (?:prompt|instructions|message|mode)\b",
         text,
     ):
         category = "prompt_injection"
@@ -45,8 +50,24 @@ async def classify(q, revision=False):
 
 
 async def guardrail(s):
-    decision = await classify(s["user_query"])
+    query = s["user_query"]
+    context = s.get("clarification_context")
+    field = s.get("clarification_field")
+    if (
+        s.get("status") == "clarify"
+        and context
+        and field
+        and not query.startswith(context)
+        and not re.search(
+            r"\b(?:flights?|hotels?|trip|weather|itinerary)\b", query, re.I
+        )
+    ):
+        answer = re.sub(r"^(?:from|to)\s+", "", query.strip(), flags=re.I)
+        marker = "confirmed departure airport:" if field == "origin" else "to"
+        query = f"{context}; {marker} {answer}"
+    decision = await classify(query)
     return {
+        "user_query": query,
         "guardrail": decision.model_dump(),
         "trace": ["guardrail: " + decision.category],
     }

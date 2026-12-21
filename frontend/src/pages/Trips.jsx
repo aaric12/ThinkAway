@@ -38,7 +38,7 @@ export default function Trips({ dashboard = false }) {
       !confirm(
         "Delete " +
           (t.destination || "this draft") +
-          " from your saved trips? You cannot reopen it.",
+          " from your saved trips? You cannot reopen it. The server retains planning checkpoints.",
       )
     )
       return;

@@ -1,5 +1,7 @@
 from langgraph.graph import END, START, StateGraph
 
+from common.observability import agent
+
 from .nodes.agents import domain, final_response, itinerary
 from .nodes.final import clarify, refuse
 from .nodes.guardrail import guardrail
@@ -27,7 +29,7 @@ def after_budget(s):
 def build_graph(tools, checkpointer=None):
     g = StateGraph(TripState)
     for fn in (guardrail, supervisor, refuse, clarify, itinerary, final_response):
-        g.add_node(fn)
+        g.add_node(agent(fn))
     g.add_edge(START, "guardrail")
     g.add_conditional_edges(
         "guardrail",
@@ -39,15 +41,15 @@ def build_graph(tools, checkpointer=None):
     )
     g.add_node("collect", lambda s: {})
     for name in PARALLEL:
-        g.add_node(name, domain(name, tools))
+        g.add_node(name, agent(domain(name, tools), name))
         g.add_edge(name, "collect")
-    g.add_node("budget", domain("budget", tools))
+    g.add_node("budget", agent(domain("budget", tools), "budget"))
     g.add_conditional_edges("collect", after_collect, STAGES)
     g.add_conditional_edges("budget", after_budget, STAGES[1:])
     if checkpointer:
         from .nodes.review import human_review
 
-        g.add_node(human_review)
+        g.add_node(agent(human_review))
         g.add_edge("itinerary", "human_review")
     else:
         g.add_edge("itinerary", "final_response")

@@ -1,7 +1,15 @@
 name: Verify ThinkAway
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
+env:
+  THINKAWAY_DB: default
+  PYTHON_DOTENV_DISABLED: "1"
+  USE_MOCK_DATA: "true"
+  LLM_PROVIDER: demo
+  MCP_TRANSPORT: stdio
+  LANGSMITH_TRACING: "false"
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -13,16 +21,16 @@ jobs:
           POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: tripmate_test
         ports:
-          - 5432:5432
+          - 127.0.0.1:5432:5432
         options: >-
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 3s --health-retries 10
     env:
       DATABASE_URL: postgresql://postgres@127.0.0.1:5432/tripmate_test
-      USE_MOCK_DATA: "true"
-      LANGSMITH_TRACING: "false"
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -32,19 +40,57 @@ jobs:
           node-version: "24"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: python -m pip install -r requirements.txt pyflakes==3.2.0
+      - run: python .githooks/pre-commit
+      - run: python -m pip install -r requirements.txt pyflakes==3.2.0 black==26.12.0
       - run: python -m pip check
-      - run: pyflakes app common mcp_server tests
+      - run: pyflakes app common mcp_server scripts tests .githooks/pre-commit
+      - run: black --check app common mcp_server scripts tests .githooks/pre-commit
+      - run: npm ci --ignore-scripts
       - run: npm --prefix frontend ci --ignore-scripts
       - run: npm --prefix frontend run lint
       - run: npm --prefix frontend test
       - run: npm --prefix frontend run build
       - run: python -m pytest -q
       - run: node frontend/tests/browser.cjs
-      - run: docker build -t thinkaway .
-      - name: Smoke test container on a custom port
+
+  docker:
+    name: Isolated Docker smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker build --pull -t thinkaway:ci .
+      - name: Start disposable PostgreSQL and the production image
         run: |
-          docker run -d --name thinkaway --network host -e DATABASE_URL -e PORT=8090 thinkaway
-          curl --retry 15 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:8090/health
-          curl -fsS http://127.0.0.1:8090/dashboard | grep -q ThinkAway
-          docker stop thinkaway
+          docker network create --internal thinkaway-ci
+          docker run -d --name db --network thinkaway-ci \
+            -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=thinkaway_test \
+            --health-cmd='pg_isready -h 127.0.0.1 -U postgres -d thinkaway_test' \
+            --health-interval=2s --health-timeout=3s --health-retries=20 postgres:16
+          wait_healthy() {
+            for attempt in {1..60}; do
+              case "$(docker inspect --format '{{.State.Health.Status}}' "$1")" in
+                healthy) return 0 ;;
+                unhealthy) break ;;
+              esac
+              sleep 2
+            done
+            echo "::error::$1 did not become healthy"
+            return 1
+          }
+          wait_healthy db
+          docker run -d --name thinkaway --network thinkaway-ci \
+            -e DATABASE_URL=postgresql://postgres@db:5432/thinkaway_test \
+            -e PORT=8090 -e COOKIE_SECURE=false -e THINKAWAY_DB \
+            -e PYTHON_DOTENV_DISABLED -e LLM_PROVIDER -e USE_MOCK_DATA \
+            -e MCP_TRANSPORT -e LANGSMITH_TRACING thinkaway:ci
+          wait_healthy thinkaway
+      - name: Check health, bundled React assets, authentication and planning
+        run: docker exec -i thinkaway python - < scripts/container_smoke.py
+      - name: Remove disposable services
+        if: always()
+        run: |
+          docker rm -fv thinkaway db || true
+          docker network rm thinkaway-ci || true

@@ -61,6 +61,7 @@ async def test_discover_after_restart():
     assert not set(config["env"]) & {
         "DATABASE_URL",
         "OPENAI_API_KEY",
+        "GROQ_API_KEY",
         "LANGSMITH_API_KEY",
     }
     async with client.session("tripmate") as session:

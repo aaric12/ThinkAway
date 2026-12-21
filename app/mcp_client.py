@@ -18,7 +18,15 @@ def build_client():
                     k: v
                     for k, v in os.environ.items()
                     if k
-                    in ("USE_MOCK_DATA", "SERPAPI_KEY", "TOOL_TIMEOUT_SECONDS", "PATH")
+                    in (
+                        "USE_MOCK_DATA",
+                        "OPEN_METEO_PER_MINUTE",
+                        "SERPAPI_PER_MINUTE",
+                        "SEARCH_CACHE_SECONDS",
+                        "SERPAPI_KEY",
+                        "TOOL_TIMEOUT_SECONDS",
+                        "PATH",
+                    )
                 },
             },
         )

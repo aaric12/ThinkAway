@@ -7,14 +7,32 @@ from psycopg_pool import AsyncConnectionPool
 from common.config import settings
 
 
+async def checkpoint_pool(stack):
+    # LangGraph setup needs autocommit. Account transactions must keep their defaults.
+    pool = AsyncConnectionPool(
+        settings.DATABASE_URL,
+        open=False,
+        min_size=1,
+        max_size=4,
+        timeout=15,
+        check=AsyncConnectionPool.check_connection,
+        kwargs={"autocommit": True, "prepare_threshold": None, "row_factory": dict_row},
+    )
+    return await stack.enter_async_context(pool)
+
+
 async def open_database(stack):
     pool = AsyncConnectionPool(
         settings.DATABASE_URL,
         open=False,
         min_size=1,
         max_size=8,
-        timeout=8,
-        kwargs={"row_factory": dict_row},
+        timeout=15 if settings.hosted else 8,
+        check=AsyncConnectionPool.check_connection if settings.hosted else None,
+        kwargs={
+            "row_factory": dict_row,
+            **({"prepare_threshold": None} if settings.hosted else {}),
+        },
     )
     await stack.enter_async_context(pool)
     async with pool.connection() as conn:

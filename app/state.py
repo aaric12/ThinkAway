@@ -16,6 +16,8 @@ class TripState(TypedDict, total=False):
     routing_reason: str
     needs_clarification: bool
     clarification_question: str
+    clarification_field: str
+    clarification_context: str
     # agent outputs
     flights: dict  # FlightResult
     hotels: dict  # HotelResult

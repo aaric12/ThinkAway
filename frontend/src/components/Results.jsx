@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
-import { dates, inr, budgetStatus, filename } from "../utils/trips";
+import { dates, inr, budgetStatus, filename, splitDays } from "../utils/trips";
 import { Problem } from "./Common";
 function Section({ icon: Icon, title, children }) {
   return (
@@ -58,6 +58,8 @@ function Markdown({ text }) {
       "code",
     ],
     ALLOWED_ATTR: [],
+    ALLOW_DATA_ATTR: false,
+    ALLOW_ARIA_ATTR: false,
   });
   return (
     <div className="markdown" dangerouslySetInnerHTML={{ __html: html }} />
@@ -70,6 +72,7 @@ function Budget({ b }) {
   }));
   return (
     <Section icon={Wallet} title="Budget breakdown">
+      <small>Food, local transport and activities are local cost estimates. Buffer is calculated.</small>
       <div className="between">
         <div>
           <small>Estimated total</small>
@@ -87,7 +90,7 @@ function Budget({ b }) {
           value={Math.min(b.total_inr, b.budget_inr)}
         />
       )}
-      <strong className={b.within_budget === false ? "warning" : "good"}>
+      <strong className={b.partial || b.within_budget === false ? "warning" : "good"}>
         {budgetStatus(b)}
       </strong>
       <div className="chart" aria-label="Estimated expenses by category">
@@ -177,6 +180,7 @@ export function DownloadPlan({ trip }) {
 export default function Results({ trip: t }) {
   const { constraints: c, flights: f, hotels: h, weather: w, budget: b } = t;
   const complete = t.status === "completed";
+  const flightOnly = t.routing?.selected_agents?.length === 1 && t.routing.selected_agents[0] === "flight";
   const note =
     (t.demo ? "Simulated data. " : "") +
     "Prices are estimates in INR. Confirm availability and conditions before travel. No reservations have been made.";
@@ -186,13 +190,14 @@ export default function Results({ trip: t }) {
         <div className="between">
           <span className="row">
             <MapPin />
-            {complete ? "Trip overview" : "Draft itinerary"}
+            {flightOnly ? "Flight search" : complete ? "Trip overview" : "Draft itinerary"}
           </span>
           {t.demo && <span className="badge">DEMO · Simulated data</span>}
         </div>
         <h1>{c.destination}</h1>
         <div className="row">
-          {c.origin && <span>From {c.origin}</span>}
+          {c.starting_city && <span>Starting city · {c.starting_city}</span>}
+          {c.origin && <span>{flightOnly ? "Departing" : "From"} {c.origin}</span>}
           <span className="row">
             <CalendarDays />
             {dates(c)}
@@ -223,15 +228,16 @@ export default function Results({ trip: t }) {
       ))}
       {f?.options.length > 0 && (
         <Section icon={Plane} title="Flights">
+          {f.searched_route && <strong>Searched route · {f.searched_route}</strong>}
           <small>
-            {f.notes} · {t.one_way ? "One way" : "Round trip"} ·{" "}
+            {f.notes} · {t.one_way ? "One way" : "Round trip · outbound schedules shown"} ·{" "}
             {inr(f.total_price_inr)} recommended total
           </small>
           {f.options.map((o, i) => (
             <div className="option between" key={i}>
               <div>
                 <strong>
-                  {o.airline} · {o.flight_no}
+                  {o.airline} · {o.flight_no} {o.route}
                 </strong>
                 <p>
                   {o.depart_time} – {o.arrive_time}
@@ -269,7 +275,7 @@ export default function Results({ trip: t }) {
               <div>
                 <strong>{o.name}</strong>
                 <p>
-                  {o.area} · {o.rating}/5
+                  {o.area} · {Number(o.rating.toFixed(1))}/5
                 </p>
               </div>
               <div>
@@ -280,6 +286,7 @@ export default function Results({ trip: t }) {
                   </span>
                 )}
                 <strong>{inr(o.price_per_night_inr)}</strong> / night
+                {o.stay_price_inr != null && <p>{inr(o.stay_price_inr)} stay · {o.rate_note}</p>}
               </div>
             </div>
           ))}
@@ -288,10 +295,14 @@ export default function Results({ trip: t }) {
       {w?.daily.length > 0 && (
         <Section icon={CloudSun} title="Weather and packing">
           <p>{w.summary}</p>
+          {w.summary.includes("Open-Meteo") && (
+            <small><a href="https://open-meteo.com/">Open-Meteo</a> · <a href="https://www.geonames.org/">GeoNames</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></small>
+          )}
           <div className="forecast">
             {w.daily.map((d) => (
               <div key={d.date}>
                 <strong>{d.date}</strong>
+                {d.basis && <small>{d.basis}</small>}
                 <p>
                   {d.condition}{" "}
                   {d.rain_chance_pct != null && "· " + d.rain_chance_pct + "%"}
@@ -306,7 +317,7 @@ export default function Results({ trip: t }) {
       {b && <Budget b={b} />}
       {t.itinerary && (
         <Section icon={CalendarDays} title="Daily itinerary">
-          {t.itinerary.split(/(?=^## Day \d+)/m).map((text, i) => (
+          {splitDays(t.itinerary).map((text, i) => (
             <div className="day" id={i === 0 ? "days" : undefined} key={i}>
               <Markdown text={text} />
             </div>
@@ -316,7 +327,7 @@ export default function Results({ trip: t }) {
       {complete && (
         <>
           <details className="panel">
-            <summary>Full plan & practical tips</summary>
+            <summary>{flightOnly ? "Flight details" : "Full plan & practical tips"}</summary>
             <Markdown text={t.message} />
           </details>
           <div className="print-holder">
@@ -326,7 +337,7 @@ export default function Results({ trip: t }) {
               </b>
               <p>Think smart. Get away.</p>
               <p>{note}</p>
-              {t.message.split(/(?=^## Day \d+)/m).map((text, i) => (
+              {splitDays(t.message).map((text, i) => (
                 <div key={i} className={i ? "day" : ""}>
                   <Markdown text={text} />
                 </div>

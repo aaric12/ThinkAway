@@ -10,14 +10,16 @@ export async function api(path, method = "GET", body, version) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => null);
+  if (res.status === 429) {
+    const message = typeof data?.detail === "string"
+      ? data.detail
+      : "Usage limit reached. Please try again later.";
+    const error = new Error(message);
+    error.status = 429;
+    throw error;
+  }
   if (res.status === 401 && path !== "session" && path !== "login")
     window.dispatchEvent(new Event("signedout"));
-  if (
-    !res.ok &&
-    res.status === 422 &&
-    ["login", "register", "account"].includes(path)
-  )
-    throw new Error("Check your name, email and password length.");
   if (!res.ok || !data || data.status === "error")
     throw new Error(
       data?.detail ||

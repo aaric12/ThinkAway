@@ -3,6 +3,22 @@ const { chromium } = require("playwright-core");
 const { spawn } = require("node:child_process");
 const { once } = require("node:events");
 const assert = require("node:assert/strict");
+const database = process.env.DATABASE_URL || process.env.TEST_DATABASE_URL;
+function isolated() {
+  try {
+    const uri = new URL(database);
+    const host = uri.searchParams.get("host") || uri.hostname;
+    return /test/i.test(uri.pathname) &&
+      (host.startsWith("/") || ["127.0.0.1", "localhost", "[::1]"].includes(host)) &&
+      !["hostaddr", "service", "dbname"].some((key) => uri.searchParams.has(key)) &&
+      uri.searchParams.getAll("host").length <= 1;
+  } catch {
+    return false;
+  }
+}
+if ((process.env.THINKAWAY_DB || "default") !== "default" || !isolated()) {
+  throw new Error("Set DATABASE_URL to a local test database in a fresh shell");
+}
 const base = "http://127.0.0.1:18761";
 let server;
 
@@ -14,9 +30,14 @@ async function start() {
       stdio: "inherit",
       env: {
         ...process.env,
+        DATABASE_URL: database,
+        PYTHON_DOTENV_DISABLED: "1",
+        GROQ_API_KEY: "",
+        LANGSMITH_API_KEY: "",
         USE_MOCK_DATA: "true",
         LLM_PROVIDER: "openai",
         MCP_TRANSPORT: "stdio",
+        SERPAPI_KEY: "",
         OPENAI_API_KEY: "",
         LANGSMITH_TRACING: "false",
       },
@@ -98,8 +119,15 @@ async function test() {
       }
     };
     await review("home");
-    const email = crypto.randomUUID() + "@example.org",
-      password = crypto.randomUUID();
+    const email = crypto.randomUUID() + "@example.org";
+    let password = crypto.randomUUID().slice(0, 12);
+    async function boundaries(name) {
+      const field = p.locator("input[name=" + name + "]");
+      for (const size of [5, 6, 12, 13]) {
+        await field.fill(crypto.randomUUID().slice(0, size));
+        assert.equal(await field.evaluate(el => el.checkValidity()), size === 6 || size === 12);
+      }
+    }
     async function submit(text) {
       await p.fill("#query", text);
       await p.press("#query", "Control+Enter");
@@ -113,8 +141,10 @@ async function test() {
     await p.waitForURL("**/login");
     await p.click(".text-link");
     await p.fill("[name=name]", "Ari");
+    await boundaries("password");
     await credentials();
     await p.getByText("Where would you like to go?", { exact: true }).waitFor();
+    assert.equal(await p.evaluate(() => sessionStorage.getItem("thinkaway.prompt")), null);
     await submit("Goa");
     await p.getByText(/Which city/).waitFor();
     await submit("Delhi");
@@ -142,6 +172,10 @@ async function test() {
     await p.click("#approve");
     await p.waitForSelector("#result");
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= 360));
+    for (const label of ["Simulated flight prices", "Simulated hotel prices", "Simulated weather", "local cost estimates"]) {
+      assert((await p.innerText("#result")).includes(label));
+      assert((await p.textContent("#print-plan")).includes(label));
+    }
     const download = p.waitForEvent("download");
     await p.click("#pdf");
     const pdf = await download;
@@ -179,6 +213,31 @@ async function test() {
     assert(await (await full).path());
     await p.click("#reset");
     await p.waitForSelector("#query");
+    await submit("Find a flight from Dehradun to Mumbai.");
+    await p.waitForSelector("#result");
+    for (const selector of ["#result", "#print-plan"]) {
+      const content = await p.textContent(selector);
+      assert.match(content, /Dehradun \(DED\) → Mumbai/);
+      assert.match(content, /DED → BOM/);
+      assert.doesNotMatch(content, /DEL → BOM/);
+    }
+    await p.click("#reset");
+    await p.waitForSelector("#query");
+    await submit("Find flights from Bhilai to Bengaluru.");
+    await p.getByText(/Which departure airport/).waitFor();
+    await p.reload();
+    await p.getByText(/Which departure airport/).waitFor();
+    await submit("Raipur");
+    await p.waitForSelector("#result");
+    assert.equal(await p.innerText('[role="status"]'), "Your flight options are ready.");
+    for (const selector of ["#result", "#print-plan"]) {
+      const content = await p.textContent(selector);
+      assert.match(content, /Bhilai/);
+      assert.match(content, /RPR → BLR/);
+      assert.doesNotMatch(content, /Practical tips|Daily itinerary|mid style/);
+    }
+    await p.click("#reset");
+    await p.waitForSelector("#query");
     await p.route("**/api/plan", (route) => route.abort(), { times: 1 });
     await submit("Weather in Manali next week");
     await p.getByText("Retry").click();
@@ -190,9 +249,10 @@ async function test() {
     await p.waitForSelector(".stats");
     await review("dashboard");
     await p.getByText("View all").click();
+    await p.getByLabel("Filter trips").waitFor();
     await p.waitForSelector(".trip");
     const count = await p.locator(".trip").count();
-    assert(count >= 3);
+    assert(count >= 5);
     await p.getByText("View Trip").first().click();
     await p.waitForSelector("#result");
     await p.goBack();
@@ -207,6 +267,12 @@ async function test() {
     await p.fill("[name=name]", "Ari Test");
     await p.click("form .primary");
     await p.getByText("Your name has been updated.").waitFor();
+    await boundaries("new_password");
+    await p.fill("[name=current_password]", password);
+    password = crypto.randomUUID().slice(0, 6);
+    await p.fill("[name=new_password]", password);
+    await p.getByRole("button", { name: "Change password" }).click();
+    await p.getByText("Password updated.").waitFor();
     await p.click(".toggle");
     await p.getByText("Log out").click();
     await p.waitForURL(base + "/");

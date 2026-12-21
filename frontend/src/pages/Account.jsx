@@ -4,6 +4,70 @@ import { ArrowRight, LockKeyhole, Save } from "lucide-react";
 import { Logo, Problem } from "../components/Common";
 import { api } from "../services/api";
 import { useAccount } from "../hooks/useAccount";
+const instructions = "Use 6–12 characters, including at least one non-space character.";
+
+function PasswordField({ name, label, fresh = false }) {
+  return (
+    <label>
+      {label}
+      <input
+        type="password"
+        name={name}
+        autoComplete={fresh ? "new-password" : "current-password"}
+        required
+        onInput={({ currentTarget: input }) => {
+          // Count Unicode code points like Python. Never truncate pasted passwords.
+          const length = Array.from(input.value).length;
+          input.setCustomValidity(
+            fresh && (length < 6 || length > 12 || !input.value.trim())
+              ? instructions
+              : "",
+          );
+        }}
+      />
+      {fresh && <small>{instructions}</small>}
+    </label>
+  );
+}
+
+function ChangePassword() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+
+  async function change(event) {
+    event.preventDefault();
+    if (busy) return;
+    const form = event.currentTarget;
+    setBusy(true);
+    setError("");
+    setSaved(false);
+    try {
+      await api("account/password", "PATCH", Object.fromEntries(new FormData(form)));
+      form.reset();
+      setSaved(true);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="panel stack" onSubmit={change}>
+      <h2>Change password</h2>
+      <PasswordField name="current_password" label="Current password" />
+      <PasswordField name="new_password" label="New password" fresh />
+      <small>Changing your password signs you out on other devices.</small>
+      <Problem error={error} />
+      {saved && <p className="good" role="status">Password updated.</p>}
+      <button disabled={busy} className="primary">
+        {busy ? "Saving…" : "Change password"}
+      </button>
+    </form>
+  );
+}
+
 export default function AccountPage({ mode }) {
   const create = mode === "register",
     settings = mode === "settings",
@@ -68,20 +132,7 @@ export default function AccountPage({ mode }) {
           required
         />
       </label>
-      {!settings && (
-        <label>
-          Password
-          <input
-            type="password"
-            name="password"
-            autoComplete={create ? "new-password" : "current-password"}
-            minLength={12}
-            maxLength={128}
-            required
-          />
-          <small>Use 12–128 characters.</small>
-        </label>
-      )}
+      {!settings && <PasswordField name="password" label="Password" fresh={create} />}
       <Problem error={error} />
       {saved && (
         <p className="good" role="status">
@@ -113,7 +164,7 @@ export default function AccountPage({ mode }) {
     </form>
   );
   return settings ? (
-    <div className="settings">{form}</div>
+    <div className="settings stack">{form}<ChangePassword /></div>
   ) : (
     <main className="auth">
       <div className="stack">
