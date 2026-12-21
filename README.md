@@ -25,6 +25,24 @@ USE_MOCK_DATA=true OPENAI_API_KEY='' LANGSMITH_TRACING=false uvicorn app.main:ap
 
 Open [the planner](http://127.0.0.1:8000) and check `curl -fsS http://127.0.0.1:8000/health` in another terminal. The app creates checkpoint tables and starts MCP automatically. With .env configured, `uvicorn app.main:app` is sufficient. The browser needs access to cdnjs for the pinned, integrity-checked Markdown, sanitization and export libraries. There is no frontend build.
 
+### Optional project-local database on macOS
+
+For an isolated development database, put PostgreSQL 18 tools on PATH and run this from the repository root instead of the default createdb command. This uses a private Unix socket, peer authentication and no TCP listener. The database lives under ignored .work/pgdata. Keep that directory to preserve drafts. The shell overrides DATABASE_URL without editing .env.
+
+```sh
+export PGDATA="$PWD/.work/pgdata" PGHOST="$PWD/.work" PGPORT=55321
+mkdir -p "$PGHOST"
+if [ ! -f "$PGDATA/PG_VERSION" ]; then
+  initdb -D "$PGDATA" --auth-local=peer --auth-host=reject -E UTF8 --locale=C
+fi
+pg_ctl -D "$PGDATA" status >/dev/null || pg_ctl -D "$PGDATA" -l "$PGDATA/server.log" -o "-k '$PGHOST' -p $PGPORT -c listen_addresses=''" start
+psql -d postgres -Atc "SELECT 1 FROM pg_database WHERE datname='tripmate'" | grep -qx 1 || createdb tripmate
+export DATABASE_URL="postgresql:///tripmate?host=$PGHOST&port=$PGPORT"
+USE_MOCK_DATA=true OPENAI_API_KEY='' LANGSMITH_TRACING=false MCP_TRANSPORT=stdio python -m uvicorn app.main:app
+```
+
+Stop Uvicorn with Ctrl+C, then run `pg_ctl -D "$PGDATA" stop -m fast`. For tests on this cluster create tripmate_test once using `createdb tripmate_test` and replace the test URL below with `"postgresql:///tripmate_test?host=$PGHOST&port=$PGPORT"`.
+
 ## Architecture
 
 FastAPI owns the asynchronous PostgreSQL saver and the MCP session for the lifetime of one Uvicorn worker. LangGraph schedules independent tools in one step. The supervisor repairs dependencies before fan-out. The join runs once. Each domain writes a different state key. Interrupts persist across process restarts. A revision repeats only the itinerary stage. After three revisions a fourth change request finalizes the latest draft with a notice.

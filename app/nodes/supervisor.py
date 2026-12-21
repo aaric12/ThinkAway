@@ -16,11 +16,14 @@ def repair(names, q):
         selected.update(("flight", "hotel"))
     if "itinerary" in selected:
         selected.update(("weather", "hotel"))
+    # Honor grouped exclusions even when dependency repair adds multiple domains.
+    excluded = re.findall(
+        r"\b(?:no|without|skip|exclude)\s+((?:flights?|hotels?|weather|budget|itinerary)"
+        r"(?:\s*(?:,|and|or)\s*(?:flights?|hotels?|weather|budget|itinerary))*)\b",
+        q.lower(),
+    )
     return [
-        a
-        for a in ORDER
-        if a in selected
-        and not re.search(r"(?:no|without|skip|exclude) " + a, q.lower())
+        a for a in ORDER if a in selected and not any(a in group for group in excluded)
     ]
 
 
@@ -32,7 +35,13 @@ async def supervisor(s):
         if not plan:
             text = q.lower()
             selected = [a for a in ORDER if a in text]
-            if re.search("how much|cost", text):
+            only = re.search(
+                r"\b(?:only\s+(flights?|hotels?|weather|itinerary|budget)|(flights?|hotels?|weather|itinerary|budget)\s+only)\b",
+                text,
+            )
+            if only:
+                selected = [(only[1] or only[2]).rstrip("s")]
+            elif re.search("how much|cost", text):
                 selected = ["budget"]
             elif (
                 re.search(r"\b(?:plan|trip|holiday|vacation|tour)\b", text)

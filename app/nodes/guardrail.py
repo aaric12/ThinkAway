@@ -19,6 +19,11 @@ async def classify(q, revision=False):
         text,
     ):
         category = "harmful"
+    elif re.search(
+        r"\b(?:write|generate|debug|implement)\b.*\b(?:python|javascript|sql|sorting function)\b",
+        text,
+    ):
+        category = "off_topic"
     else:
         decision = await ask(GUARD, q, GuardrailDecision)
         if decision:

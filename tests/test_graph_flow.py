@@ -72,3 +72,22 @@ async def test_invalid_duration():
         {"user_query": "Plan a 9999 day trip to Goa from Delhi"}
     )
     assert state["status"] == "clarify" and "flights" not in state
+
+
+@pytest.mark.asyncio
+async def test_selective_trip_and_exclusions():
+    assert repair(["budget"], "without flights or hotels") == ["budget"]
+    state = await build_graph(TOOLS).ainvoke(
+        {"user_query": "Weather only for my trip to Paris tomorrow"}
+    )
+    assert state["selected_agents"] == ["weather"]
+    assert state["constraints"]["destination"] == "Paris"
+    assert state["status"] == "completed"
+
+
+@pytest.mark.asyncio
+async def test_one_way():
+    q = "One way flight from Delhi to Goa tomorrow"
+    state = await build_graph(TOOLS).ainvoke({"user_query": q})
+    assert state["selected_agents"] == ["flight"]
+    assert state["flights"]["total_price_inr"] < 3000

@@ -51,3 +51,37 @@ def test_multiple_places_and_dates():
     )
     assert c.destination == "Goa, India" and "pune" in c.notes
     assert c.num_days == 4 and c.budget_inr == 42500
+
+
+@pytest.mark.asyncio
+async def test_discover_after_restart():
+    client = build_client()
+    config = client.connections["tripmate"]
+    assert config["env"]["PYTHON_DOTENV_DISABLED"] == "1"
+    assert not set(config["env"]) & {
+        "DATABASE_URL",
+        "OPENAI_API_KEY",
+        "LANGSMITH_API_KEY",
+    }
+    async with client.session("tripmate") as session:
+        original = {tool.name for tool in await load_mcp_tools(session)}
+    assert original == {
+        "search_flights",
+        "search_hotels",
+        "get_weather",
+        "get_local_costs",
+        "geocode_destination",
+    }
+    # Restart in a separate process with an extra tool, without editing the production server.
+    config["args"] = [
+        "-c",
+        """from mcp_server.server import mcp
+@mcp.tool()
+async def probe() -> str:
+    return "ready"
+mcp.run(transport="stdio")
+""",
+    ]
+    async with client.session("tripmate") as session:
+        discovered = {tool.name for tool in await load_mcp_tools(session)}
+        assert discovered == original | {"probe"}

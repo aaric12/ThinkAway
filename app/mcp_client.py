@@ -13,9 +13,13 @@ def build_client():
             args=["-m", "mcp_server.server"],
             transport="stdio",
             env={
-                k: v
-                for k, v in os.environ.items()
-                if k in ("USE_MOCK_DATA", "SERPAPI_KEY", "TOOL_TIMEOUT_SECONDS", "PATH")
+                "PYTHON_DOTENV_DISABLED": "1",
+                **{
+                    k: v
+                    for k, v in os.environ.items()
+                    if k
+                    in ("USE_MOCK_DATA", "SERPAPI_KEY", "TOOL_TIMEOUT_SECONDS", "PATH")
+                },
             },
         )
     else:

@@ -48,6 +48,21 @@ def parse(query, today=None):
         if second and second[1] not in excluded:
             places.append(second[1])
     city = places[0] if places else ""
+    if city in {
+        "goa",
+        "delhi",
+        "new delhi",
+        "mumbai",
+        "pune",
+        "jaipur",
+        "kerala",
+        "manali",
+        "chennai",
+        "bengaluru",
+        "kolkata",
+        "hyderabad",
+    }:
+        city += ", India"
     origin = match(r"\bfrom ([a-z]+(?: delhi)?)")
     assumptions = []
     days = int(match(r"(\d+)[ -]*days?", 3))
@@ -98,7 +113,7 @@ def parse(query, today=None):
         raise ValueError("Invalid duration")
     return TripConstraints(
         notes="Also mentioned: " + ", ".join(places[1:]) if len(places) > 1 else None,
-        destination=city.title() + ", India" if city else None,
+        destination=city.title() or None,
         origin=origin.title() or None,
         travelers=int(match(r"(\d+) (?:people|travelers|travellers|adults)", 1)),
         num_days=days,

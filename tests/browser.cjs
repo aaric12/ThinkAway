@@ -8,7 +8,7 @@ let server;
 
 async function start() {
   server = spawn('python', ['-m','uvicorn','app.main:app','--no-access-log','--port','18761'],
-    {stdio:'inherit',env:{...process.env, USE_MOCK_DATA:'true', OPENAI_API_KEY:'', LANGSMITH_TRACING:'false'}});
+    {stdio:'inherit',env:{...process.env, USE_MOCK_DATA:'true', LLM_PROVIDER:'openai', MCP_TRANSPORT:'stdio', OPENAI_API_KEY:'', LANGSMITH_TRACING:'false'}});
   for(let i=0; i<100; i++){
     await new Promise(resolve=>setTimeout(resolve,200));
     assert.equal(server.exitCode,null);

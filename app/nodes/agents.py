@@ -47,6 +47,10 @@ def calculate(s, rates):
     )
 
 
+def is_one_way(s):
+    return bool(re.search(r"\bone[ -]way\b", s.get("user_query", ""), re.I))
+
+
 def domain(name, tools):
     tool = next((t for t in tools if t.name == NAMES[name]), None)
 
@@ -56,13 +60,14 @@ def domain(name, tools):
         n = c["num_days"]
         a, b = c["start_date"], c["end_date"]
         people = c["travelers"]
+        one_way = is_one_way(s)
         args = dict(
             destination=c["destination"],
             **{
                 "flight": dict(
                     origin=c.get("origin"),
                     depart_date=a,
-                    return_date=b,
+                    **({} if one_way else {"return_date": b}),
                     travelers=people,
                 ),
                 "hotel": dict(check_in=a, check_out=b, travelers=people),
@@ -100,7 +105,7 @@ def domain(name, tools):
                 data = data[0]["text"]
             if isinstance(data, str):
                 data = json.loads(data)
-            if "error" in data or data.get("currency", "INR") != "INR":
+            if "error" in data or (name != "weather" and data.get("currency") != "INR"):
                 raise ValueError()
             if name == "flight":
                 result = FlightResult(
@@ -153,7 +158,14 @@ def domain(name, tools):
                 result.total_price_inr = prices[result.recommended_index] * (n - 1)
             elif name == "weather":
                 days = data["daily"]
-                if len(days) != n:
+                if len(days) != n or any(
+                    not (-100 <= day["temp_min_c"] <= day["temp_max_c"] <= 70)
+                    or (
+                        day.get("rain_chance_pct") is not None
+                        and not 0 <= day["rain_chance_pct"] <= 100
+                    )
+                    for day in days
+                ):
                     raise ValueError()
                 result = WeatherResult(
                     source=data["source"],
@@ -335,6 +347,8 @@ async def final_response(s):
         if not r or not r["options"]:
             continue
         lines.append("## " + key.title() + " · " + r["notes"])
+        if key == "flights":
+            lines.append("One-way fares" if is_one_way(s) else "Round-trip fares")
         for i, o in enumerate(r["options"]):
             lines.append(
                 ("* **Recommended** " if i == r["recommended_index"] else "* ")
