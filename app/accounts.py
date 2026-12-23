@@ -164,6 +164,11 @@ async def session(user=Depends(current)):
         "user": user,
         "demo": settings.USE_MOCK_DATA,
         "keyless": settings.keyless,
+        "reasoning": (
+            "Keyless"
+            if settings.keyless
+            else {"groq": "Groq", "openai": "OpenAI"}.get(settings.LLM_PROVIDER, "AI")
+        ),
     }
 
 

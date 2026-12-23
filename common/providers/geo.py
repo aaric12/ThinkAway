@@ -1,10 +1,17 @@
+import re
+import unicodedata
+from common.airports import plausible
 from . import fetch, settings
+
+
+class AmbiguousLocation(ValueError):
+    pass
 
 
 async def geocode_destination(destination: str) -> dict:
     """Resolve a place to coordinates and country."""
     city = destination.split(",")[0].strip()
-    if not city:
+    if not plausible(destination):
         raise ValueError("Missing city")
     if settings.USE_MOCK_DATA:
         lat, lon = {"goa": (15.49, 73.82), "delhi": (28.61, 77.21)}.get(
@@ -26,34 +33,73 @@ async def geocode_destination(destination: str) -> dict:
         if india
         else city
     )
-    rows = (
-        await fetch(
-            "https://geocoding-api.open-meteo.com/v1/search", name=query, count=30
+
+    def normalized(value):
+        return "".join(
+            c
+            for c in unicodedata.normalize("NFKD", value or "").casefold()
+            if c.isalnum()
         )
-    )["results"]
 
-    def matches(row):
-        if row["name"].casefold() != query.casefold():
-            return False
-        regions = {
-            row.get(k, "").casefold()
-            for k in ("country", "country_code", "admin1", "admin2")
-        }
-        if india and parts[0] in {"goa", "kerala", "manali"}:
-            return (
-                "india" in regions
-                and ("himachal pradesh" if parts[0] == "manali" else parts[0])
-                in regions
+    required = parts[1:]
+    if india and parts[0] in {"goa", "kerala", "manali"}:
+        required = ["india", "himachal pradesh" if parts[0] == "manali" else parts[0]]
+    # One additional query at most. A proxy requires explicit regional evidence.
+    queries = [query]
+    base = re.sub(
+        r"^(?:village|town|valley) of | (?:valley|village|town)$", "", query, flags=re.I
+    ).strip()
+    if base != query and base and required:
+        queries.append(base)
+    for term in queries:
+        data = await fetch(
+            "https://geocoding-api.open-meteo.com/v1/search", name=term, count=30
+        )
+        matches = {}
+        for row in data.get("results") or []:
+            if normalized(row.get("name")) != normalized(term) or not row.get(
+                "country"
+            ):
+                continue
+            regions = {
+                normalized(row.get(k))
+                for k in (
+                    "country",
+                    "country_code",
+                    "admin1",
+                    "admin2",
+                    "admin3",
+                    "admin4",
+                )
+            }
+            if not all(normalized(x) in regions for x in required):
+                continue
+            lat, lon = row.get("latitude"), row.get("longitude")
+            if (
+                type(lat) not in (int, float)
+                or type(lon) not in (int, float)
+                or not (-90 <= lat <= 90 and -180 <= lon <= 180)
+            ):
+                continue
+            if (
+                term != query
+                and row.get("feature_code")
+                and not row["feature_code"].startswith("PPL")
+            ):
+                continue
+            matches[lat, lon] = dict(
+                name=row["name"],
+                country=row["country"],
+                latitude=lat,
+                longitude=lon,
+                timezone=row.get("timezone") or "UTC",
+                proxy=term != city,
+                region=row.get("admin1"),
             )
-        return all(x in regions for x in parts[1:])
-
-    row = next((r for r in rows if matches(r)), None)
-    if not row:
-        raise ValueError("Unknown location")
-    return dict(
-        name=row["name"],
-        country=row["country"],
-        latitude=float(row["latitude"]),
-        longitude=float(row["longitude"]),
-        timezone=row.get("timezone", "UTC"),
-    )
+        if len(matches) > 1:
+            raise AmbiguousLocation(
+                "Ambiguous location. Specify a district and country."
+            )
+        if matches:
+            return next(iter(matches.values()))
+    raise ValueError("Unknown location")

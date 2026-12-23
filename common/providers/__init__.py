@@ -8,7 +8,7 @@ import httpx
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
 from common.config import settings
-from common.quota import Limit
+from common.quota import Limit, ProviderCooldown
 
 # Installed by the MCP entry point, after cache lookup and for each retry.
 meter = None
@@ -17,7 +17,11 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 class ProviderLimit(Exception):
-    pass
+    reason = "internal"
+
+
+class ExternalLimit(ProviderLimit):
+    reason = "external"
 
 
 # The MCP process owns the cache. Striped locks bound memory and merge concurrent misses.
@@ -37,7 +41,9 @@ def reserve(provider):
         if provider == "serp"
         else settings.OPEN_METEO_PER_MINUTE
     )
-    if len(window) >= limit or now < _cooldown.get(provider, 0):
+    if now < _cooldown.get(provider, 0):
+        raise ExternalLimit()
+    if len(window) >= limit:
         raise ProviderLimit()
     window.append(now)
 
@@ -62,6 +68,8 @@ async def _request(url, provider, params):
         if provider and meter:
             try:
                 await meter(provider)
+            except ProviderCooldown:
+                raise ExternalLimit() from None
             except Limit:
                 raise ProviderLimit() from None
         response = await client.get(url, params=params)
@@ -75,7 +83,7 @@ async def _request(url, provider, params):
             _cooldown[provider] = monotonic() + seconds
             if meter:
                 await meter(provider, seconds)
-            raise ProviderLimit()
+            raise ExternalLimit()
         response.raise_for_status()
         data = response.json()
         if not isinstance(data, dict) or data.get("error"):

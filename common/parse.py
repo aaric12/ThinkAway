@@ -3,7 +3,27 @@ import math
 import re
 from datetime import date, timedelta
 
+from .airports import explicit_place, places as geo_phrases
 from .schemas import TripConstraints
+
+
+def calendar_range(text):
+    months = "|".join(calendar.month_name[1:])
+    m = re.search(
+        rf"\b({months})\s+(\d{{1,2}})(?:st|nd|rd|th)?\s*(?:[-–—]|to|through)\s*(?:({months})\s+)?(\d{{1,2}})(?:st|nd|rd|th)?[,]?\s+(\d{{4}})\b",
+        text,
+        re.I,
+    )
+    if m:
+        first, last = (
+            list(calendar.month_name).index(x.title()) for x in (m[1], m[3] or m[1])
+        )
+        return date(int(m[5]) - int(last < first), first, int(m[2])), date(
+            int(m[5]), last, int(m[4])
+        )
+    dates = re.findall(r"\b\d{4}-\d\d-\d\d\b", text)
+    if len(dates) == 2:
+        return tuple(map(date.fromisoformat, dates))
 
 
 def parse(query, today=None):
@@ -63,7 +83,19 @@ def parse(query, today=None):
         "hyderabad",
     }:
         city += ", India"
-    origin = match(r"\bfrom ([a-z]+(?: delhi)?)")
+    origin = explicit_place(query, "from", None)
+    route = explicit_place(query, "to", None)
+    if not route:
+        route = next(
+            (
+                name
+                for _, name in geo_phrases(query, r"in|near|visit|around|for")
+                if name.split(",")[0].casefold() not in excluded
+            ),
+            None,
+        )
+    if route and city.split(",")[0].casefold() != route.casefold():
+        city = route
     assumptions = []
     days = int(match(r"(\d+)[ -]*days?", 3))
     if re.search(r"\d+ nights?", q):
@@ -78,7 +110,11 @@ def parse(query, today=None):
         ),
         0,
     )
-    if dates:
+    span = calendar_range(query)
+    if span:
+        start, end = span
+        days = (end - start).days + 1
+    elif dates:
         start = date.fromisoformat(dates[0])
         if len(dates) > 1:
             days = (date.fromisoformat(dates[1]) - start).days + 1
@@ -114,15 +150,32 @@ def parse(query, today=None):
     return TripConstraints(
         notes="Also mentioned: " + ", ".join(places[1:]) if len(places) > 1 else None,
         destination=city.title() or None,
-        origin=origin.title() or None,
-        travelers=int(match(r"(\d+) (?:people|travelers|travellers|adults)", 1)),
+        origin=origin,
+        travelers=int(
+            match(
+                r"travell?ers\s*:\s*(\d+)",
+                match(r"(\d+) (?:people|travelers|travellers|adults)", 1),
+            )
+        ),
         num_days=days,
         start_date=str(start),
         end_date=str(start + timedelta(days=days - 1)),
         budget_inr=budget,
         interests=[
             i
-            for i in ("beaches", "food", "temples", "history", "nature", "hiking")
+            for i in (
+                "beaches",
+                "food",
+                "temples",
+                "history",
+                "nature",
+                "hiking",
+                "photography",
+                "culture",
+                "traditional architecture",
+                "handicrafts",
+                "vegetarian food",
+            )
             if i in q
         ],
         style="budget" if "cheap" in q else "luxury" if "luxury" in q else "mid",
@@ -132,10 +185,34 @@ def parse(query, today=None):
 
 def normalize(c, q):
     defaults = parse(q)
+    c.assumptions = [
+        a for a in defaults.assumptions if c.start_date == defaults.start_date
+    ]
+    if (
+        defaults.destination
+        and ", " in defaults.destination
+        and defaults.destination.casefold() in q.casefold()
+    ):
+        c.destination = defaults.destination
+    c.notes = defaults.notes
+    c.arrival_airport = None
+    c.starting_city = None
+    c.interests = list(
+        dict.fromkeys(
+            [i for i in c.interests if i.casefold() in q.casefold()]
+            + defaults.interests
+        )
+    )
+    if defaults.budget_inr is not None:
+        c.budget_inr = defaults.budget_inr
+    if re.search(r"\d+\s+(?:people|adults|travell?ers)|travell?ers\s*:\s*\d+", q, re.I):
+        c.travelers = defaults.travelers
+    if calendar_range(q):
+        c.start_date, c.end_date = defaults.start_date, defaults.end_date
     if not c.start_date:
         c.start_date = defaults.start_date
         c.assumptions.extend(defaults.assumptions)
-    if c.end_date and c.num_days is None:
+    if c.end_date:
         c.num_days = (
             date.fromisoformat(c.end_date) - date.fromisoformat(c.start_date)
         ).days + 1

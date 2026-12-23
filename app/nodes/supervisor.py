@@ -2,10 +2,17 @@ import re
 from datetime import date
 
 from app.prompts import SUP
-from common.airports import NEARBY, departure, explicit_place, local_code
+from common.airports import (
+    NEARBY,
+    arrival,
+    departure,
+    explicit_place,
+    local_code,
+    plausible,
+)
 from common.config import settings
 from common.llm import ask
-from common.parse import normalize, parse
+from common.parse import normalize, parse, calendar_range
 from common.schemas import SupervisorPlan
 
 ORDER = ["flight", "hotel", "weather", "budget", "itinerary"]
@@ -49,8 +56,10 @@ def select_services(names, q):
     full = re.search(
         r"\b(?:plan|organize|build|create)\b.*\b(?:trip|holiday|vacation|tour)\b",
         q,
-        re.I,
+        re.I | re.S,
     )
+    if full and not re.search(r"\bonly\b", q, re.I):
+        return repair(ORDER, q)
     if (
         explicit
         and not full
@@ -96,10 +105,11 @@ async def supervisor(s):
             trace=["supervisor: invalid"],
         )
     agents = select_services(plan.selected_agents, q)
-    if agents == ["flight"]:
-        plan.reasoning = "Flight search using the requested departure and destination."
-    elif agents != plan.selected_agents:
-        plan.reasoning = "Selected the services requested in your message."
+    # Never publish free-form model claims as routing evidence.
+    plan.reasoning = "Selected services based on your request: " + ", ".join(agents)
+    c["destination"] = explicit_place(q, "to", c["destination"]) or explicit_place(
+        q, "to", parse(q).destination
+    )
     field = ""
     ambiguous = False
     question = ""
@@ -108,14 +118,11 @@ async def supervisor(s):
         c["starting_city"], c["origin"], ambiguous = departure(q, c["origin"])
         if agents == ["flight"]:
             # A departure date alone specifies a one-way search, not a three-day stay.
-            if (
-                not re.search(
-                    r"\b(?:round[ -]?trip|return(?:ing)?|back|\d+\s*(?:days?|nights?))\b",
-                    q,
-                    re.I,
-                )
-                and len(re.findall(r"\d{4}-\d{2}-\d{2}", q)) < 2
-            ):
+            if not re.search(
+                r"\b(?:round[ -]?trip|return(?:ing)?|back|\d+\s*(?:days?|nights?))\b",
+                q,
+                re.I,
+            ) and not calendar_range(q):
                 c["end_date"] = None
             c["style"] = None
             c["num_days"] = None
@@ -127,7 +134,24 @@ async def supervisor(s):
             if not c["end_date"]:
                 c["assumptions"].append("One-way search. No return date requested.")
 
-        c["destination"] = explicit_place(q, "to", c["destination"])
+        c["destination"], c["arrival_airport"], ambiguous_arrival = arrival(
+            q, c["destination"]
+        )
+        if (
+            c["arrival_airport"]
+            and c["destination"]
+            and c["arrival_airport"].split(",")[0].casefold()
+            == c["destination"].split(",")[0].casefold()
+        ):
+            c["arrival_airport"] = None
+        if (
+            not c.get("origin")
+            and not ambiguous
+            and c.get("starting_city")
+            and local_code(c["starting_city"])
+        ):
+            c["origin"] = c["starting_city"]
+            c["starting_city"] = None
         if before != (c["origin"], c["destination"]):
             plan.reasoning = "Using the locations explicitly given in your request."
             for old, new in zip(before, (c["origin"], c["destination"])):
@@ -140,7 +164,10 @@ async def supervisor(s):
 
     if not agents:
         question = "Which travel service would you like me to search?"
-    elif not c["destination"]:
+    elif "flight" in agents and ambiguous_arrival:
+        field = "destination"
+        question = "Which single final destination should I use? Specify any arrival airport separately."
+    elif not plausible(c["destination"]):
         field = "destination"
         question = "Where would you like to go?"
     elif "flight" in agents and not c["origin"]:
@@ -151,7 +178,10 @@ async def supervisor(s):
             else "Which city are you leaving from?"
         )
     elif "flight" in agents:
-        for field, role in (("origin", "departure"), ("destination", "arrival")):
+        for field, role in (
+            ("origin", "departure"),
+            ("arrival_airport" if c["arrival_airport"] else "destination", "arrival"),
+        ):
             city = c[field].split(",")[0].casefold()
             if city in NEARBY:
                 question = f"Which {role} airport should I use for {c[field]}? {NEARBY[city]} is a nearby option. Enter one city or airport code to confirm."
@@ -164,8 +194,12 @@ async def supervisor(s):
             if question:
                 if field == "origin" and not c["starting_city"]:
                     c["starting_city"] = c[field]
+                if field == "destination":
+                    field = "arrival_airport"
                 c[field] = None
                 break
+    if "flight" not in agents:
+        c["origin"] = departure(q, c.get("origin"))[1]
     return dict(
         constraints=c,
         selected_agents=agents,

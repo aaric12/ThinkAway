@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 class TripConstraints(BaseModel):
     starting_city: Optional[str] = None
     origin: Optional[str] = None
+    arrival_airport: Optional[str] = None
     destination: Optional[str] = None
     start_date: Optional[str] = None  # ISO yyyy-mm-dd
     end_date: Optional[str] = None
@@ -98,6 +99,8 @@ class BudgetResult(BaseModel):
     total_inr: float
     budget_inr: Optional[float]
     partial: bool = False
+    missing_costs: list[str] = Field(default_factory=list)
+    per_person_inr: Optional[float] = None
     within_budget: Optional[bool]
     difference_inr: Optional[float]  # positive = under budget
     suggestions: list[str] = []

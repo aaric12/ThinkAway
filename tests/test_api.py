@@ -36,3 +36,18 @@ def test_api():
         data = dict(thread_id=tid, action="approve")
         assert client.post("/api/resume", json=data).json()["status"] == "completed"
         assert client.post("/api/resume", json=data).status_code == 404
+
+
+def test_registration_model_throttle(monkeypatch):
+    from common import llm
+
+    async def limited(*args, **kwargs):
+        raise llm.ModelRateLimit("Model rate limit reached. Please retry later.")
+
+    with TestClient(app) as client:
+        register(client)
+        monkeypatch.setattr("app.nodes.guardrail.ask", limited)
+        response = client.post("/api/plan", json={"query": GOA})
+        assert response.status_code == 429
+        assert "Model rate limit" in response.json()["detail"]
+        assert client.get("/api/trips").json()["items"] == []

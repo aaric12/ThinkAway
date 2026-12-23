@@ -7,6 +7,10 @@ class Limit(Exception):
     """Only fixed, user-safe messages may be used."""
 
 
+class ProviderCooldown(Limit):
+    """A provider previously returned HTTP 429."""
+
+
 async def reserve(conn, cfg, provider, *, thread=None, tokens=0, cooldown=0):
     # Serialize only the short check/increment for this provider across workers.
     await conn.execute(
@@ -29,7 +33,7 @@ async def reserve(conn, cfg, provider, *, thread=None, tokens=0, cooldown=0):
         )
         return
     if row["blocked_until"] and row["blocked_until"] > now:
-        raise Limit("Provider is rate limited. Please try later.")
+        raise ProviderCooldown("Provider is rate limited. Please try later.")
     day = now.date()
     totals = await (
         await conn.execute(

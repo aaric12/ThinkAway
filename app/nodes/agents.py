@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from statistics import median
 
 from app import prompts
-from common.airports import local_code
+from common.airports import local_code, plausible
 from common.config import settings
 from common.llm import ask
 from common.observability import span
@@ -37,18 +37,41 @@ def calculate(s, rates):
     )
     if any(type(v) not in (int, float) or not 0 <= v < 1e12 for v in items.values()):
         raise ValueError("Invalid cost")
+    items = {key: round(value, 2) for key, value in items.items()}
     items["buffer"] = round(sum(items.values()) * 0.1)
-    total = sum(items.values())
-    partial = not rates or any(
-        key in s and s[key].get("options") == [] for key in ("flights", "hotels")
-    )
+    total = round(sum(items.values()), 2)
+    missing = []
+    if not rates:
+        missing.append("local expenses")
+    if not items["flights"]:
+        missing.append("flights / intercity travel")
+    if n > 1 and not items["hotel"] and ("hotels" in s or "selected_agents" in s):
+        missing.append("accommodation")
+    hotel = s.get("hotels") or {}
+    if hotel.get("options"):
+        note = (
+            hotel["options"][hotel.get("recommended_index", 0)].get("rate_note") or ""
+        )
+        if note.startswith(
+            ("Tax and fee inclusion unconfirmed", "Excludes taxes and fees")
+        ):
+            missing.append("hotel taxes and fees")
+    if c.get("starting_city"):
+        missing.append("transfer to departure airport")
+    if c.get("arrival_airport"):
+        missing.append("onward ground transfer")
+    if is_one_way(s) and "itinerary" in s.get("selected_agents", []):
+        missing.append("return travel")
+    partial = bool(missing)
     return BudgetResult(
         breakdown=items,
         partial=partial,
+        missing_costs=missing,
+        per_person_inr=round(total / c["travelers"], 2),
         total_inr=total,
         budget_inr=b,
         within_budget=total <= b if b and not partial else None,
-        difference_inr=b - total if b and not partial else None,
+        difference_inr=round(b - total, 2) if b and not partial else None,
         suggestions=[
             k + " not included" for k, v in items.items() if not v and k != "buffer"
         ],
@@ -87,18 +110,30 @@ def domain(name, tools):
             }[name],
         )
         key = {"flight": "flights", "hotel": "hotels"}.get(name, name)
+        if name == "flight" and c.get("arrival_airport"):
+            args["destination"] = c["arrival_airport"]
+        if (
+            name in ("hotel", "weather")
+            and s.get(key, {}).get("request") == args
+            and agent_status(s, name) == "Complete"
+        ):
+            return {}
         errors = []
         outcome = "Failed"
         unavailable = name + " data unavailable"
-        if tool and name != "budget" and all(v is not None for v in args.values()):
-            choice = await ask(
-                getattr(prompts, name.upper()),
-                {"tool_arguments": args},
-                tool=tool,
-            )
-            if choice and choice != tool.name:
-                raise ValueError("Unexpected tool")
         try:
+            if not plausible(args["destination"]) or (
+                name == "flight" and not plausible(args["origin"])
+            ):
+                raise ValueError("Invalid endpoint")
+            if tool and name != "budget" and all(v is not None for v in args.values()):
+                choice = await ask(
+                    getattr(prompts, name.upper()),
+                    {"tool_arguments": args},
+                    tool=tool,
+                )
+                if choice and choice != tool.name:
+                    raise ValueError("Unexpected tool")
             if None in args.values():
                 raise ValueError()
             with span("mcp." + NAMES[name], "tool"):
@@ -124,9 +159,56 @@ def domain(name, tools):
                 or data.get("daily" if name == "weather" else "options") == []
             ):
                 outcome = "Unavailable"
+            if name == "weather" and data.get("error") == "location_confirmation":
+                return {
+                    "weather": {
+                        "daily": [],
+                        "needs_region": True,
+                        "outcome": "Unavailable",
+                        "summary": "Ambiguous location.",
+                    },
+                    "trace": ["weather: ambiguous location"],
+                }
+            if name == "flight" and data.get("error") == "airport_confirmation":
+                field = data.get("field")
+                if field not in {"origin", "arrival_airport"}:
+                    raise ValueError()
+                role = "departure" if field == "origin" else "arrival"
+                place = args["origin" if field == "origin" else "destination"]
+                question = f"Which {role} airport should I use for {place}? Enter a confirmed airport city or IATA code."
+                candidates = [
+                    v
+                    for v in data.get("candidates", [])
+                    if isinstance(v, str) and re.fullmatch(r"[A-Z]{3}", v)
+                ]
+                if candidates:
+                    question += (
+                        " SerpApi lists "
+                        + ", ".join(candidates[:3])
+                        + ". Check ground access before confirming."
+                    )
+                if "itinerary" in s.get("selected_agents", []):
+                    question += " Or reply ‘skip flights’ for a partial estimate."
+                return dict(
+                    needs_clarification=True,
+                    clarification_field=field,
+                    clarification_question=question,
+                    clarification_context=s["user_query"],
+                    flights={
+                        "options": [],
+                        "total_price_inr": 0,
+                        "notes": question,
+                        "outcome": "Unavailable",
+                    },
+                    trace=["flight: airport clarification"],
+                )
             if data.get("error") == "provider_limit":
-                unavailable += (
-                    " · provider request limit reached. Please try again later."
+                unavailable += {
+                    "external": " · external provider rate limit (HTTP 429). Please try later.",
+                    "internal": " · ThinkAway request limit reached. Please try later.",
+                }.get(
+                    data.get("reason"),
+                    " · provider request limit reached. Please try again later.",
                 )
             if "error" in data or (name != "weather" and data.get("currency") != "INR"):
                 raise ValueError()
@@ -248,6 +330,11 @@ def domain(name, tools):
                     result.options = [result.options[i] for i in order[:4]]
             elif name == "weather":
                 days = data["daily"]
+                if not settings.USE_MOCK_DATA and (
+                    data.get("notes", "").lower().startswith(("mock", "simulated"))
+                    or any(day.get("basis") == "Simulated" for day in days)
+                ):
+                    raise ValueError("Unexpected simulated weather")
                 expected = {
                     str(date.fromisoformat(a) + timedelta(days=i)) for i in range(n)
                 }
@@ -306,6 +393,9 @@ def domain(name, tools):
             if name == "budget":
                 result = calculate(s, {})
             elif name == "weather":
+                if unavailable == "weather data unavailable":
+                    msg += ". Check the town, district and country or retry later."
+                    errors[-1] = msg
                 result = WeatherResult(
                     source="forecast", daily=[], summary=msg, packing_tips=[]
                 )
@@ -322,33 +412,23 @@ def domain(name, tools):
                 ),
                 {"style": c["style"]},
             )
-            amounts = {float(v) for v in result.breakdown.values() if v}
-            suggestions = []
-            for line in (tips or "").splitlines():
-                numbers = {
-                    float(v)
-                    for v in re.findall(r"\d+(?:\.\d+)?", line.replace(",", ""))
-                }
-                if numbers and numbers <= amounts:
-                    suggestions.append(line)
-            if tips and not suggestions:
-                errors.append(
-                    "Model savings advice could not be verified. Showing calculated alternatives."
-                )
-            if not suggestions:
-                for category, action in (
-                    ("activities", "Skip paid activities"),
-                    (
-                        "local_transport",
-                        "Walk where safe instead of paid local transport",
-                    ),
-                ):
-                    if saving := result.breakdown[category]:
-                        suggestions.append(f"{action} to save up to INR {saving:,.0f}.")
-            result.suggestions.extend(suggestions[:4])
+            # Model selects priorities only. All amounts and copy come from Python.
+            choices = {
+                "activities": "Skip paid activities",
+                "local_transport": "Walk where safe instead of paid local transport",
+            }
+            for category in sorted(
+                choices, key=lambda k: k.split("_")[-1] not in (tips or "").lower()
+            ):
+                if saving := result.breakdown[category]:
+                    result.suggestions.append(
+                        f"{choices[category]} to save up to INR {saving:g}."
+                    )
         line = f"{name}: {time.monotonic()-start:.2f}s"
         logging.info(line)
         payload = result.model_dump()
+        if name in ("hotel", "weather"):
+            payload["request"] = args
         if errors and any(e.startswith(name + " data") for e in errors):
             payload["outcome"] = outcome
         return {key: payload, "errors": errors, "trace": [line]}
@@ -356,103 +436,149 @@ def domain(name, tools):
     return node
 
 
+# Only render suggestions we can express without unsupported local facts.
+# A model can rank themes, never write the prices, airport, dates or place names.
+THEMES = {
+    "photography": (
+        "Photography walk",
+        "Ask permission before portraits and check camera restrictions.",
+    ),
+    "architecture": (
+        "Architecture walk",
+        "Study building details from public spaces. Ask before entering.",
+    ),
+    "handicrafts": (
+        "Local handicrafts",
+        "Ask a local host about artisan visits and confirm availability.",
+    ),
+    "culture": (
+        "Cultural orientation",
+        "Ask a community guide about customs and visitor etiquette.",
+    ),
+    "vegetarian": (
+        "Vegetarian food",
+        "Confirm ingredients and cooking preferences with the kitchen.",
+    ),
+    "food": ("Local food", "Ask about regional dishes and check dietary needs."),
+    "beach": (
+        "Beach walk",
+        "Check access and water safety locally before setting out.",
+    ),
+    "market": ("Market visit", "Ask whether a market is operating before heading out."),
+    "history": ("Heritage walk", "Ask locally about accessible heritage sites."),
+    "nature": ("Nature walk", "Check trail access and conditions first."),
+    "indoor": (
+        "Indoor activities",
+        "Ask about available indoor exhibits or workshops.",
+    ),
+    "walk": (
+        "Local walk",
+        "Choose a short public route after checking local conditions.",
+    ),
+}
+
+
 async def itinerary(s):
     c = s["constraints"]
     n = c["num_days"]
-    hotel = s.get("hotels", {})
-    area = (
-        hotel["options"][hotel["recommended_index"]]["area"]
-        if hotel.get("options")
-        else "central district"
-    )
-    w = s.get("weather", {})
-    costs = s.get("budget", {}).get("breakdown", {})
     feedback = s.get("feedback", "")
     previous = s.get("itinerary", "")
     prompt = prompts.PLAN.format(revision_block=prompts.CHANGE if previous else "")
     payload = {
-        key: c.get(key)
-        for key in (
+        k: c.get(k)
+        for k in (
             "destination",
-            "travelers",
             "start_date",
+            "end_date",
             "num_days",
-            "interests",
+            "travelers",
             "style",
+            "interests",
         )
     }
-    payload.update(
-        today=date.today(),
-        hotel_area=area,
-        weather=w.get("daily", [])[:n],
-        weather_summary=w.get("summary"),
-        costs=costs,
-        activity_budget=costs.get("activities", 0) / n,
-    )
+    payload.update(themes=list(THEMES), weather=s.get("weather", {}).get("daily", []))
     if previous:
         payload.update(previous_draft=previous, feedback=feedback)
-    draft = await ask(
-        prompt,
-        payload,
-        temperature=0.4,
-        max_tokens=min(16000, 1024 + 400 * n),
+    response = await ask(
+        prompt, payload, temperature=0.4, max_tokens=min(16000, 256 + 32 * n)
     )
-    if not draft:
-        lines = [f'{n} days in {c["destination"]} · {c["start_date"]}']
-        old = previous.split("\n\n## Day ")
-        target = re.search(r"day (\d+)", feedback.lower())
-        for i in range(n):
-            if previous and target and int(target[1]) != i + 1:
-                lines.append("## Day " + old[i + 1].split("\n\nChanges made")[0])
-                continue
-            current = str(date.fromisoformat(c["start_date"]) + timedelta(days=i))
-            rain = any(
-                d["date"] == current and d["condition"] == "Rain"
-                for d in w.get("daily", [])
+    ranked = {
+        int(d): theme.lower()
+        for d, theme in re.findall(
+            r"(?im)^##\s+Day\s+(\d+)\s*[-–:]\s*(\w+)\s*$", response or ""
+        )
+        if theme.lower() in THEMES
+    }
+    interests = " ".join(c.get("interests", [])).lower()
+    preferred = [k for k in THEMES if k in interests]
+    if not preferred:
+        preferred = ["walk", "market", "food"]
+    target = re.search(r"\bday\s+(\d+)\b", feedback, re.I)
+    old = previous.split("\n\n## Day ")
+    start = date.fromisoformat(c["start_date"]) if c.get("start_date") else None
+    lines = [
+        f'{n} days · {n-1} nights · {c["destination"]}\n\nSuggested activities only. Verify access, availability and travel times locally.'
+    ]
+    for i in range(n):
+        if target and int(target[1]) != i + 1 and len(old) == n + 1:
+            lines.append("## Day " + old[i + 1].split("\n\nChanges made")[0])
+            continue
+        current = str(start + timedelta(days=i)) if start else ""
+        wet = any(
+            d["date"] == current
+            and d["condition"] == "Rain"
+            and d.get("basis") == "Forecast"
+            for d in payload["weather"]
+        )
+        theme = ranked.get(i + 1, preferred[i % len(preferred)])
+        if wet:
+            theme = "indoor"
+        if feedback:
+            theme = next(
+                (
+                    k
+                    for k in THEMES
+                    if k in feedback.lower()
+                    and not re.search(rf"(?:no|less|fewer|avoid)\s+{k}", feedback, re.I)
+                ),
+                theme,
             )
-            theme = (
-                "Indoor galleries"
-                if rain
-                else (
-                    "Beach walk"
-                    if "beach" in feedback.lower() or "beaches" in c["interests"]
-                    else "Neighbourhood walk"
+        title, activity = THEMES[theme]
+        day = [f"## Day {i+1} - {title} · {current}"]
+        if i == 0:
+            day.append(
+                "- Arrival · Reserve time for the journey and ground transfer. Confirm connections before planning activities."
+            )
+        else:
+            day.append(
+                "- Morning · Check local conditions and confirm access before heading out."
+            )
+        day.append(f"- If time permits · {activity}")
+        if i == n - 1:
+            day.append(
+                "- Departure · Allow time for checkout and onward travel. Verify transfer arrangements before leaving."
+            )
+        else:
+            day.append(
+                "- Evening · "
+                + (
+                    THEMES["vegetarian"][1]
+                    if "vegetarian" in interests
+                    else "Choose a nearby meal and rest."
                 )
             )
-            if not rain:
-                if (
-                    "beach" in feedback.lower()
-                    and "fewer beaches" not in feedback.lower()
-                ):
-                    theme = "Coastal walk and beach picnic"
-                elif "food" in c["interests"] and i % 2:
-                    theme = "Local food trail"
-                elif "history" in c["interests"]:
-                    theme = "Heritage walk"
-                elif "nature" in c["interests"]:
-                    theme = "Garden walk"
-            spend = (
-                str(
-                    round(
-                        sum(
-                            costs.get(k, 0)
-                            for k in ("food", "activities", "local_transport")
-                        )
-                        / n
-                    )
-                )
-                + " INR"
-                if costs
-                else "check locally"
+        lines.append("\n".join(day))
+    if previous:
+        note = (
+            feedback
+            if re.fullmatch(r"[a-zA-Z ,.-]+", feedback)
+            and not re.search(
+                r"airport|cost|budget|night|hour|price|transfer|rupee", feedback, re.I
             )
-            lines.append(
-                f"## Day {i+1} - {theme}\n- Morning · {theme} near {area} (check locally)\n- Afternoon · {'Covered market' if rain else 'Explore the local market'} and try a regional thali\n- Evening · Café near your stay, return by local transport\n- Estimated local spend · {spend}"
-                + (f"\n- Preference · {feedback}" if feedback else "")
-            )
-        if previous:
-            lines.append("Changes made · " + feedback)
-        draft = "\n\n".join(lines)
-    return {"itinerary": draft, "status": "awaiting_approval"}
+            else "Updated activity preferences"
+        )
+        lines.append("Changes made · Requested preference · " + note)
+    return {"itinerary": "\n\n".join(lines), "status": "awaiting_approval"}
 
 
 def agent_status(s, name):
@@ -503,6 +629,14 @@ def completion_issue(s, selected):
     if len(selected) == 1:
         required.update(selected)
     if "itinerary" in selected:
+        # Approval accepts a partial itinerary only when the missing search
+        # was attempted and its failure is disclosed in the saved plan.
+        for service in ("weather", "hotel", "flight"):
+            if any(
+                msg.startswith(service + " data unavailable")
+                for msg in s.get("errors", [])
+            ):
+                required.discard(service)
         required.add("itinerary")
     elif "budget" in selected:
         required.add("budget")
@@ -558,11 +692,17 @@ async def final_response(s):
         lines.append(
             f'Starting city · {c["starting_city"]}. Ground transfer to {c["origin"]} is not included.'
         )
+    if c.get("arrival_airport"):
+        lines.append(
+            f'Arrival airport · {c["arrival_airport"]}. Onward transfer to {c["destination"]} not priced. Confirm the route and timing locally.'
+        )
     for key in ("flights", "hotels"):
         r = s.get(key)
         if not r or not r["options"]:
             continue
         lines.append("## " + key.title() + " · " + r["notes"])
+        if key == "hotels":
+            lines.append(f'{r["nights"]} hotel nights · room prices cover the group.')
         if key == "flights":
             if r.get("searched_route"):
                 lines.append("Searched route · " + r["searched_route"])
@@ -598,6 +738,19 @@ async def final_response(s):
         lines.extend(
             [
                 "## Budget",
+                f'Party of {c["travelers"]} · all line items are group amounts.',
+                *(
+                    [
+                        f'Average per traveler for included costs · INR {b["per_person_inr"]:,.2f}.'
+                    ]
+                    if b.get("per_person_inr") is not None
+                    else []
+                ),
+                *(
+                    ["Excluded from total · " + ", ".join(b["missing_costs"])]
+                    if b.get("missing_costs")
+                    else []
+                ),
                 *(
                     ["Partial estimate. Missing costs are excluded from the total."]
                     if b.get("partial")
@@ -605,13 +758,17 @@ async def final_response(s):
                 ),
                 "Food, local transport and activities are local cost estimates. Buffer is calculated.",
                 "|Item|INR|\n|---|---:|\n"
-                + "\n".join(f"|{k}|{v:,.0f}|" for k, v in b["breakdown"].items())
-                + f'\n|**Total**|{b["total_inr"]:,.0f}|',
+                + "\n".join(
+                    f"|{k}|{v:,.2f}|"
+                    for k, v in b["breakdown"].items()
+                    if v or k == "buffer"
+                )
+                + f'\n|**Total**|{b["total_inr"]:,.2f}|',
             ]
         )
         if b["budget_inr"] and not b.get("partial"):
             lines.append(
-                f'{abs(b["difference_inr"])} INR '
+                f'{abs(b["difference_inr"]):,.2f} INR '
                 + ("under" if b["within_budget"] else "over")
                 + " budget"
             )
@@ -629,7 +786,14 @@ async def final_response(s):
         temperature=0.4,
     )
     if tip:
-        lines.append(tip)
+        lines.append(
+            "Suggested precaution · "
+            + (
+                "Carry water."
+                if "water" in tip.casefold()
+                else "Check local access and ask before photographing people."
+            )
+        )
     if s.get("errors"):
         lines.extend(["## Notes", *s["errors"]])
     return {"status": "completed", "final_response": "\n\n".join(lines)}

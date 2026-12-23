@@ -150,7 +150,7 @@ async def test_provider_cooldown(live):
     calls, respond = live
     respond({}, 429)
     for city in ("Delhi", "Mumbai"):
-        with pytest.raises(api.ProviderLimit):
+        with pytest.raises(api.ExternalLimit):
             await api.serp("google_hotels", q=city)
     assert len(calls) == 1
 
@@ -499,3 +499,28 @@ async def test_model_may_not_default_departure(monkeypatch):
     monkeypatch.setattr(supervisor, "ask", AsyncMock(return_value=model))
     result = await supervisor.supervisor({"user_query": "Find a flight to Mumbai."})
     assert result["needs_clarification"] and result["constraints"]["origin"] is None
+
+
+@pytest.mark.asyncio
+async def test_weather_quota_origin(live, monkeypatch):
+    from common.quota import Limit, ProviderCooldown
+
+    calls, respond = live
+    respond({}, 429)
+    with pytest.raises(api.ExternalLimit):
+        await api.fetch(
+            "https://api.open-meteo.com/v1/forecast", latitude=19, longitude=72
+        )
+    for rejection, reason in [(Limit, "internal"), (ProviderCooldown, "external")]:
+
+        async def meter(provider):
+            assert provider == "weather"
+            raise rejection()
+
+        monkeypatch.setattr(api, "meter", meter)
+        with pytest.raises(api.ProviderLimit) as exc:
+            await api.fetch(
+                "https://api.open-meteo.com/v1/forecast", latitude=19, longitude=72
+            )
+        assert exc.value.reason == reason
+    assert len(calls) == 1

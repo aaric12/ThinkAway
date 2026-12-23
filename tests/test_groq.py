@@ -189,6 +189,7 @@ async def test_fail_closed(provider, monkeypatch, failure, count):
             "Plan a trip contact travel@example.org " + provider.GROQ_API_KEY,
             GuardrailDecision,
         )
+    assert isinstance(exc.value, llm.ModelRateLimit) == (failure == 429)
     assert len(calls) == count and "private" not in str(exc.value)
     for call in calls:
         assert b"travel@example.org" not in call.content

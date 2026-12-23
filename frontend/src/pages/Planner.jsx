@@ -139,7 +139,7 @@ export default function Planner() {
                 {pending
                   ? "Your draft is ready for review."
                   : done
-                    ? (flightOnly ? "Your flight options are ready." : "Your plan is ready.")
+                    ? (t.errors?.length ? "Some results are unavailable. Review the notes below." : flightOnly ? "Your flight options are ready." : "Your plan is ready.")
                     : t.message}
               </p>
               {t.feedback && <small>Latest feedback · {t.feedback}</small>}
@@ -219,7 +219,7 @@ export default function Planner() {
           )}
           <WorkflowPanel trip={t} />
         </div>
-        {pending || done ? (
+        {pending || done || (clarify && t.constraints?.destination && (t.flights?.options?.length > 0 || t.hotels?.options?.length > 0 || t.weather?.daily?.length > 0)) ? (
           <Results trip={t} />
         ) : (
           <div className="panel empty">

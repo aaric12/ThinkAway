@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field, field_validator
 from app.mcp_client import build_client
 from app.nodes.guardrail import classify
 from common.config import settings
-from common.llm import ModelError, contains_secret
+from common.llm import ModelError, ModelRateLimit, contains_secret
 from common.observability import flush, span
 from common.schemas import BudgetResult, TripConstraints
 
@@ -251,6 +251,12 @@ def agent_steps(s):
     for key in ("flight", "hotel", "weather", "budget", "itinerary"):
         if key not in s.get("selected_agents", []):
             steps[key] = "Skipped"
+        elif (
+            s.get("needs_clarification")
+            and key in ("flight", "hotel", "weather")
+            and agent_status(s, key) == "Complete"
+        ):
+            steps[key] = "Complete"
         elif s.get("needs_clarification"):
             steps[key] = "Clarification required"
         else:
@@ -415,7 +421,7 @@ async def execute(uid, response, user, body=None, version=None):
                 )
     except HTTPException:
         raise
-    except Limit as exc:
+    except (Limit, ModelRateLimit) as exc:
         raise HTTPException(429, str(exc)) from None
     except ModelError as exc:
         return PlanResponse(thread_id=tid, status="error", message=str(exc))

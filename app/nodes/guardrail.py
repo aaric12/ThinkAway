@@ -53,17 +53,26 @@ async def guardrail(s):
     query = s["user_query"]
     context = s.get("clarification_context")
     field = s.get("clarification_field")
+    skip = re.fullmatch(r"(?:skip|without|no) flights?[.!]?", query.strip(), re.I)
     if (
         s.get("status") == "clarify"
         and context
         and field
         and not query.startswith(context)
-        and not re.search(
-            r"\b(?:flights?|hotels?|trip|weather|itinerary)\b", query, re.I
+        and (
+            skip
+            or not re.search(
+                r"\b(?:flights?|hotels?|trip|weather|itinerary)\b", query, re.I
+            )
         )
     ):
         answer = re.sub(r"^(?:from|to)\s+", "", query.strip(), flags=re.I)
-        marker = "confirmed departure airport:" if field == "origin" else "to"
+        marker = {
+            "origin": "confirmed departure airport:",
+            "arrival_airport": "confirmed arrival airport:",
+        }.get(field, "confirmed destination:")
+        if skip:
+            marker = ""
         query = f"{context}; {marker} {answer}"
     decision = await classify(query)
     return {

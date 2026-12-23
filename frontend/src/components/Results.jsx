@@ -66,7 +66,7 @@ function Markdown({ text }) {
   );
 }
 function Budget({ b }) {
-  const data = Object.entries(b.breakdown).map(([name, value]) => ({
+  const data = Object.entries(b.breakdown).filter(([,value])=>value>0).map(([name, value]) => ({
     name: name.replaceAll("_", " "),
     value,
   }));
@@ -75,15 +75,17 @@ function Budget({ b }) {
       <small>Food, local transport and activities are local cost estimates. Buffer is calculated.</small>
       <div className="between">
         <div>
-          <small>Estimated total</small>
+          <small>{b.partial ? "Included costs" : "Estimated total"} · group</small>
           <h2>{inr(b.total_inr)}</h2>
         </div>
         <div>
-          <small>Requested budget</small>
+          <small>Requested group budget</small>
           <h3>{b.budget_inr ? inr(b.budget_inr) : "Not specified"}</h3>
         </div>
       </div>
-      {b.budget_inr > 0 && (
+      {b.per_person_inr != null && <p>Average per traveler · {inr(b.per_person_inr)} for included costs</p>}
+      {b.missing_costs?.length > 0 && <p className="warning">Excluded from total · {b.missing_costs.join(", ")}</p>}
+      {!b.partial && b.budget_inr > 0 && (
         <progress
           aria-label="Estimated spend against budget"
           max={b.budget_inr}
@@ -190,7 +192,7 @@ export default function Results({ trip: t }) {
         <div className="between">
           <span className="row">
             <MapPin />
-            {flightOnly ? "Flight search" : complete ? "Trip overview" : "Draft itinerary"}
+            {t.status === "clarify" ? "Available results" : flightOnly ? "Flight search" : complete ? "Trip overview" : "Draft itinerary"}
           </span>
           {t.demo && <span className="badge">DEMO · Simulated data</span>}
         </div>
@@ -216,6 +218,8 @@ export default function Results({ trip: t }) {
               </span>
             ))}
         </div>
+        {c.arrival_airport && <p>Arrival airport · {c.arrival_airport}. Onward transfer to {c.destination} not priced. Confirm timing locally.</p>}
+        {c.starting_city && <p>Ground transfer to {c.origin} is not included.</p>}
         {[...c.assumptions, c.notes].filter(Boolean).map((a, i) => (
           <p key={i}>{a}</p>
         ))}
@@ -267,7 +271,7 @@ export default function Results({ trip: t }) {
       {h?.options.length > 0 && (
         <Section icon={Hotel} title="Accommodation">
           <small>
-            {h.notes} · {h.nights} nights · {inr(h.total_price_inr)} recommended
+            {h.notes} · {h.nights} nights · {inr(h.total_price_inr)} recommended group stay
             total
           </small>
           {h.options.map((o, i) => (
@@ -346,7 +350,7 @@ export default function Results({ trip: t }) {
           </div>
         </>
       )}
-      {!complete && (
+      {t.status === "awaiting_approval" && (
         <a className="btn" href="#review">
           Review this draft
         </a>

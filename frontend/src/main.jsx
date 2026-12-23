@@ -49,7 +49,7 @@ function App() {
     window.addEventListener("signedout", reset);
     api("session")
       .then((d) => {
-        setMode({ demo: d.demo, keyless: d.keyless });
+        setMode({ demo: d.demo, keyless: d.keyless, reasoning: d.reasoning });
         setUser(d.user);
       })
       .catch((e) => setError(e.message));

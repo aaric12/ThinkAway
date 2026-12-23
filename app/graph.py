@@ -12,7 +12,25 @@ PARALLEL = ("flight", "hotel", "weather")
 STAGES = ["budget", "itinerary", "final_response"]
 
 
+def collect(s):
+    # Only one clarification may own the next turn. Resolve airport questions first.
+    if (
+        not s.get("needs_clarification")
+        and "weather" in s["selected_agents"]
+        and s.get("weather", {}).get("needs_region")
+    ):
+        return dict(
+            needs_clarification=True,
+            clarification_field="destination",
+            clarification_context=s["user_query"],
+            clarification_question="Several locations match. Which town, region and country should I use?",
+        )
+    return {}
+
+
 def after_collect(s):
+    if s.get("needs_clarification"):
+        return "clarify"
     return next((a for a in STAGES if a in s["selected_agents"]), "final_response")
 
 
@@ -39,12 +57,12 @@ def build_graph(tools, checkpointer=None):
     g.add_conditional_edges(
         "supervisor", after_supervisor, ["clarify", *PARALLEL, *STAGES]
     )
-    g.add_node("collect", lambda s: {})
+    g.add_node("collect", collect)
     for name in PARALLEL:
         g.add_node(name, agent(domain(name, tools), name))
         g.add_edge(name, "collect")
     g.add_node("budget", agent(domain("budget", tools), "budget"))
-    g.add_conditional_edges("collect", after_collect, STAGES)
+    g.add_conditional_edges("collect", after_collect, [*STAGES, "clarify"])
     g.add_conditional_edges("budget", after_budget, STAGES[1:])
     if checkpointer:
         from .nodes.review import human_review

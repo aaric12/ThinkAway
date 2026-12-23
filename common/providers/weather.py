@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 from common.schemas import WeatherDay
 from . import fetch, settings
-from .geo import geocode_destination
+from .geo import AmbiguousLocation, geocode_destination
 
 
 def historical_day(day, today):
@@ -26,7 +26,10 @@ async def get_weather(destination: str, start_date: str, end_date: str) -> dict:
         raise ValueError("Invalid weather interval")
     dates = [start + timedelta(days=i) for i in range((end - start).days + 1)]
     mock = settings.USE_MOCK_DATA
-    geo = await geocode_destination(destination)
+    try:
+        geo = await geocode_destination(destination)
+    except AmbiguousLocation:
+        return {"error": "location_confirmation"}
     today = date.today() if mock else datetime.now(ZoneInfo(geo["timezone"])).date()
     groups = {}
     for day in dates:
@@ -134,6 +137,11 @@ async def get_weather(destination: str, start_date: str, end_date: str) -> dict:
             )
         )
     )
+    if not mock and geo.get("proxy"):
+        notes = (
+            f"Weather proxy for {destination} using {geo['name']} ({geo.get('region') or geo['country']}). Local conditions may vary. "
+            + notes
+        )
     daily = [row for chunk in good.values() for row in chunk]
     present = {row["date"] for row in daily}
     missing = [str(day) for day in dates if str(day) not in present]

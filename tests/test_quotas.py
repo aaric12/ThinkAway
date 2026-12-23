@@ -311,7 +311,7 @@ mcp.run(transport="stdio")
         # MCP assigns fresh envelope IDs, even when returning an identical quote.
         assert (await flight.ainvoke(args))[0]["text"] == first[0]["text"]
         denied = await flight.ainvoke({**args, "depart_date": "2035-01-02"})
-        assert "provider_limit" in str(denied)
+        assert "provider_limit" in str(denied) and "internal" in str(denied)
         assert (await one(pool, "SELECT requests FROM ta_provider_days"))[
             "requests"
         ] == 1

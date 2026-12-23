@@ -21,7 +21,7 @@ const links = [
 ];
 export default function Workspace() {
   const [open, toggle] = useState(false),
-    { user, demo, keyless } = useAccount(),
+    { user, demo, keyless, reasoning } = useAccount(),
     [error, fail] = useState("");
   async function logout() {
     try {
@@ -89,12 +89,10 @@ export default function Workspace() {
         </div>
       </aside>
       <main className="workspace-body stack">
-        {(demo || keyless) && (
-          <div className="mode">
-            <b>DEMO</b> {demo ? "New searches use simulated travel data. " : ""}
-            {keyless ? "Keyless planning." : ""}
-          </div>
-        )}
+        <div className="mode">
+          <b>{reasoning || (keyless ? "Keyless" : "AI")} planning</b>{" "}
+          {demo ? "New searches use simulated travel data." : "New searches request live travel data."}
+        </div>
         <Outlet />
       </main>
     </div>

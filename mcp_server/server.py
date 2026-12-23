@@ -30,8 +30,8 @@ def expose(fn):
     async def safe(*args, **kwargs):
         try:
             return await fn(*args, **kwargs)
-        except ProviderLimit:
-            return {"error": "provider_limit"}
+        except ProviderLimit as exc:
+            return {"error": "provider_limit", "reason": exc.reason}
         except Exception:
             return {"error": fn.__name__ + " unavailable"}
 

@@ -3,23 +3,34 @@ import re
 from datetime import date
 from random import Random
 
-from common.airports import NEARBY, canonical, local_code
+from common.airports import NEARBY, canonical, local_code, plausible
 from common.schemas import FlightOption
 
 from . import price, retrieved, serp, settings
 
 
+class UnresolvedAirport(ValueError):
+    """No unambiguous identity. Never assume an alternative airport."""
+
+
 async def airport(place):
+    if not plausible(place):
+        raise UnresolvedAirport()
     if code := local_code(place):
         return code
     place = canonical(place)
     city = place.split(",")[0].strip().casefold()
     if city in NEARBY:
-        raise ValueError("Confirm departure airport")
+        raise UnresolvedAirport()
     data = await serp("google_flights_autocomplete", q=place)
+    matches = set()
+    candidates = set()
     for item in data.get("suggestions", []):
         name = item.get("name", "").casefold()
-        if "," in place and place.rsplit(",", 1)[-1].strip().casefold() not in name:
+        if not all(
+            region.strip().casefold() in {v.strip() for v in name.split(",")[1:]}
+            for region in place.split(",")[1:]
+        ):
             continue
         if city not in {
             name.split(",")[0],
@@ -27,6 +38,18 @@ async def airport(place):
             item.get("id", "").casefold(),
         }:
             continue
+        # Only pass through an alternative explicitly linked by the provider to
+        # this qualified place. Never assume proximity, access or drive time.
+        for a in item.get("airports") or []:
+            if (
+                "," in place
+                and item.get("id")
+                and a.get("city_id") == item["id"]
+                and a.get("city")
+                and a["city"].casefold() != city
+                and re.fullmatch("[A-Z]{3}", a.get("id", ""))
+            ):
+                candidates.add(a["id"])
         codes = [
             a["id"]
             for a in item.get("airports", []) or [item]
@@ -44,8 +67,10 @@ async def airport(place):
             )
         ]
         if codes:
-            return ",".join(dict.fromkeys(codes))
-    raise ValueError("No matching airport")
+            matches.add(",".join(dict.fromkeys(codes)))
+    if len(matches) == 1:
+        return matches.pop()
+    raise UnresolvedAirport(sorted(candidates) if not matches else [])
 
 
 def flight(row, travelers):
@@ -78,6 +103,15 @@ async def search_flights(
     """Find INR fares per person for ISO dates, including return when specified."""
     mock = settings.USE_MOCK_DATA
     options = []
+    for field, place in (("origin", origin), ("arrival_airport", destination)):
+        if not plausible(place) or (
+            mock
+            and not local_code(place)
+            and re.search(
+                r"\b(valley|village|island|national park|district)\b", place, re.I
+            )
+        ):
+            return {"error": "airport_confirmation", "field": field}
     if mock:
         departure = local_code(origin) or canonical(origin)
         arrival = local_code(destination) or canonical(destination)
@@ -107,7 +141,18 @@ async def search_flights(
             )
         ):
             raise ValueError("Invalid flight search")
-        departure, arrival = await asyncio.gather(airport(origin), airport(destination))
+        departure, arrival = await asyncio.gather(
+            airport(origin), airport(destination), return_exceptions=True
+        )
+        for field, resolved in (("origin", departure), ("arrival_airport", arrival)):
+            if isinstance(resolved, UnresolvedAirport):
+                return {
+                    "error": "airport_confirmation",
+                    "field": field,
+                    "candidates": resolved.args[0] if resolved.args else [],
+                }
+            if isinstance(resolved, BaseException):
+                raise resolved
         if departure == arrival:
             raise ValueError("Same airport")
         data = await serp(

@@ -20,6 +20,10 @@ class ModelError(RuntimeError):
     """Only fixed, safe messages may cross the API boundary."""
 
 
+class ModelRateLimit(ModelError):
+    """An external model provider rejected this request with HTTP 429."""
+
+
 def get_llm(temperature=0):
     if cfg.keyless:
         return None
@@ -214,7 +218,7 @@ async def ask(prompt, data, schema=None, temperature=0, tool=None, max_tokens=10
                 except ValueError:
                     pass
                 if attempt or delay > 5:
-                    raise ModelError(
+                    raise ModelRateLimit(
                         "Model rate limit reached. Please retry later."
                     ) from None
             if attempt or not transient:

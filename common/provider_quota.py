@@ -8,7 +8,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from .config import settings
-from .quota import Limit, reserve
+from .quota import Limit, ProviderCooldown, reserve
 
 PROVIDERS = {"serp": "SERPAPI", "weather": "OPEN_METEO"}
 
@@ -30,6 +30,8 @@ async def attach(stack, client, pool, cfg):
                     await reserve(conn, cfg, PROVIDERS[name], cooldown=cooldown)
                 writer.write(b"ok\n")
                 await writer.drain()
+        except ProviderCooldown:
+            writer.write(b"cooldown\n")
         except Limit:
             writer.write(b"limited\n")
         except Exception:
@@ -65,6 +67,8 @@ async def outbound(name, cooldown=0):
             writer.write(f"{key} {name} {cooldown}\n".encode("ascii"))
             await writer.drain()
             result = await reader.readline()
+            if result == b"cooldown\n":
+                raise ProviderCooldown("Provider is rate limited. Please try later.")
             if result == b"limited\n":
                 raise Limit("Provider request limit reached.")
             if result != b"ok\n":
